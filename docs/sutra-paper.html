@@ -1,0 +1,474 @@
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>SUTRA</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tinos:ital,wght@0,400;0,700;1,400;1,700&display=swap">
+<style>
+  /* Layout: IEEE two-column conference sheet on a plain canvas; title/abstract/figures span both columns. */
+  :root {
+    --canvas: #e9e9ec;
+    --paper: #ffffff;
+    --ink: #111113;
+    --muted: #4a4a50;
+    --rule: #c9c9d0;
+    --accent: #7a1f1f;
+    --serif: "Tinos", "Times New Roman", Times, serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --canvas: #0c0d10;
+      --paper: #16181d;
+      --ink: #e8e9ec;
+      --muted: #a2a4ac;
+      --rule: #30333b;
+      --accent: #e78a8a;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --canvas: #0c0d10;
+    --paper: #16181d;
+    --ink: #e8e9ec;
+    --muted: #a2a4ac;
+    --rule: #30333b;
+    --accent: #e78a8a;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--serif);
+    line-height: 1.34;
+    margin: 0;
+    padding-block: 28px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .sheet {
+    background: var(--paper);
+    color: var(--ink);
+    max-width: 850px;
+    margin: 0 auto;
+    padding: 56px 54px 48px;
+    border: 1px solid var(--rule);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+  }
+
+  /* Masthead spanning both columns */
+  .masthead { text-align: center; margin-bottom: 20px; }
+  .venue {
+    font-size: 11px; color: var(--muted); letter-spacing: 0.02em;
+    font-style: italic; margin-bottom: 18px;
+  }
+  h1.title {
+    font-size: 23px; font-weight: 700; line-height: 1.18;
+    margin: 0 0 16px; text-wrap: balance;
+  }
+  .authors { font-size: 14px; margin: 0 0 2px; }
+  .affil { font-size: 12.5px; color: var(--muted); font-style: italic; margin: 0 0 1px; }
+  .placeholder { color: var(--accent); }
+
+  .abstract-wrap {
+    margin: 18px 40px 6px;
+    font-size: 12.5px; line-height: 1.4;
+  }
+  .abstract-wrap p { margin: 0 0 8px; text-align: justify; }
+  .abstract-wrap .lead { font-weight: 700; font-style: italic; }
+  .keywords { font-weight: 700; font-style: italic; }
+  .keywords span { font-weight: 400; font-style: normal; }
+
+  /* Two-column body */
+  .cols {
+    column-count: 2;
+    column-gap: 26px;
+    column-rule: 0;
+    counter-reset: sec;
+    margin-top: 8px;
+    font-size: 12.5px;
+    text-align: justify;
+    hyphens: auto;
+  }
+  .cols h2 {
+    font-size: 12.5px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.03em; text-align: center;
+    margin: 14px 0 6px; break-after: avoid;
+  }
+  .cols h2::before { counter-increment: sec; content: counter(sec, upper-roman) ".\00a0\00a0"; }
+  .cols h3 {
+    font-size: 12.5px; font-weight: 400; font-style: italic;
+    margin: 10px 0 4px; break-after: avoid;
+    counter-increment: sub;
+  }
+  .cols h3::before { content: counter(sub, upper-alpha) ".\00a0"; }
+  .cols h2 { counter-reset: sub; }
+  .cols p { margin: 0 0 7px; text-indent: 1.2em; }
+  .cols p.noindent, .cols h2 + p, .cols h3 + p { text-indent: 0; }
+  .cols ul { margin: 0 0 7px; padding-left: 16px; }
+  .cols li { margin-bottom: 3px; }
+  b.run { font-weight: 700; }
+  i.term { font-style: italic; }
+  code {
+    font-family: "SF Mono", ui-monospace, Consolas, monospace;
+    font-size: 11px; background: color-mix(in srgb, var(--rule) 45%, transparent);
+    padding: 0 3px; border-radius: 3px;
+  }
+
+  /* Figures / tables that span both columns */
+  .span {
+    column-span: all;
+    margin: 12px 0 14px;
+    break-inside: avoid;
+  }
+  figure { margin: 0; }
+  figure svg { display: block; width: 100%; height: auto; }
+  .figbox { border: 1px solid var(--rule); background: color-mix(in srgb, var(--paper) 100%, var(--canvas) 0%); padding: 14px 16px; }
+  figcaption, .tabcap {
+    font-size: 11.5px; color: var(--ink); margin-top: 7px; text-align: center;
+  }
+  .tabcap { margin: 0 0 7px; text-transform: uppercase; letter-spacing: 0.02em; font-size: 11px; }
+  table { border-collapse: collapse; width: 100%; font-size: 11.5px; }
+  .ieee-table caption { caption-side: top; }
+  .ieee-table th, .ieee-table td { padding: 4px 8px; text-align: left; vertical-align: top; }
+  .ieee-table thead th { border-top: 1.5px solid var(--ink); border-bottom: 1px solid var(--ink); }
+  .ieee-table tbody tr:last-child td { border-bottom: 1.5px solid var(--ink); }
+
+  /* References */
+  .refs { font-size: 11px; line-height: 1.32; }
+  .refs ol { margin: 0; padding-left: 22px; }
+  .refs li { margin-bottom: 4px; text-align: justify; }
+
+  .footnote { font-size: 10.5px; color: var(--muted); border-top: 1px solid var(--rule); margin-top: 18px; padding-top: 8px; }
+
+  .eq { text-align: center; font-style: italic; margin: 6px 0; position: relative; padding: 0 22px; }
+  .eq .num { position: absolute; right: 0; font-style: normal; color: var(--muted); }
+  .algo { border: 1px solid var(--rule); margin: 6px 0 9px; break-inside: avoid; }
+  .algo-h { font-weight: 700; border-bottom: 1px solid var(--rule); padding: 3px 8px; font-size: 11px; }
+  .algo ol { margin: 5px 0; padding-left: 28px; font-family: "SF Mono", ui-monospace, Consolas, monospace; font-size: 10.5px; }
+  .algo li { margin-bottom: 2px; text-align: left; }
+
+  @media (max-width: 620px) {
+    .sheet { padding: 30px 20px; }
+    .cols { column-count: 1; }
+    .abstract-wrap { margin-inline: 0; }
+    h1.title { font-size: 20px; }
+  }
+  @media print {
+    body { background: #fff; padding: 0; }
+    .sheet { box-shadow: none; border: 0; max-width: none; }
+  }
+</style>
+
+<div class="sheet">
+  <header class="masthead">
+    <div class="venue">Preprint — prepared in IEEE conference format · 2026</div>
+    <h1 class="title">SUTRA: A Zero-Infrastructure, Database-Enforced Connected-Vehicle Safety Platform for Heterogeneous Traffic</h1>
+    <p class="authors">Sarvesh Kumar Yadav, Aryan Chaudhary, and Dhruv Rastogi</p>
+    <p class="affil">Department of Electrical and Computer Engineering, ABES Engineering College</p>
+    <p class="affil">Ghaziabad, India&nbsp;·&nbsp;sarveshkyadav18@gmail.com</p>
+  </header>
+
+  <div class="abstract-wrap">
+    <p><span class="lead">Abstract—</span>Connected-vehicle safety services and emergency "green corridors" are typically gated behind dedicated hardware: on-board units, roadside sensors, optical or radio beacons, or paid positioning and mapping services. These requirements make deployment slow and costly, particularly in the dense, heterogeneous traffic of Indian cities, where emergency response and rule enforcement remain largely manual. We present SUTRA, a connected-vehicle safety platform that runs on unmodified consumer smartphones and a managed PostgreSQL backend, with no roadside infrastructure, no on-board units, and no map or routing API keys. SUTRA's central design decision is to treat the database as the trust boundary: validation, safety detection, and privileged state transitions are enforced by row-level security, triggers, and constraints inside Postgres, so a modified or hostile client cannot forge telemetry or bypass checks. From a single position stream the platform derives place-aware speeding detection, angle-gated collision warnings, wrong-way detection from OpenStreetMap one-way data, geofenced zone events, and a privacy-preserving view of nearby vehicles. An emergency green corridor warns SUTRA drivers ahead to give way and models adaptive traffic-signal preemption through an explicitly simulated signal layer exposed behind a defined adapter interface, giving an honest and deployable path to real signal integration. We describe the architecture, the techniques that make 1&nbsp;Hz consumer GPS usable for safety warnings, and the security and privacy model, and we report a test-, simulation-, and benchmark-based evaluation together with a candid account of the system's limitations.</p>
+    <p class="keywords">Index Terms—<span>connected vehicles, intelligent transportation systems, emergency vehicle preemption, green corridor, row-level security, smartphone sensing, V2X, road safety, OpenStreetMap.</span></p>
+  </div>
+
+  <div class="span" aria-hidden="false">
+    <figure class="figbox">
+      <svg viewBox="0 0 760 232" role="img" aria-label="SUTRA system architecture">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M2 1L8 5L2 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+        </defs>
+        <g fill="none" stroke="currentColor" stroke-width="1" color="var(--ink)">
+          <!-- client tier -->
+          <rect x="16" y="20" width="150" height="46" rx="4"/>
+          <rect x="16" y="86" width="150" height="46" rx="4"/>
+          <rect x="16" y="152" width="150" height="46" rx="4"/>
+          <!-- core -->
+          <rect x="300" y="14" width="200" height="200" rx="6"/>
+          <rect x="318" y="60" width="164" height="42" rx="4"/>
+          <rect x="318" y="112" width="164" height="42" rx="4"/>
+          <rect x="318" y="162" width="164" height="38" rx="4"/>
+          <!-- external -->
+          <rect x="610" y="34" width="134" height="40" rx="4"/>
+          <rect x="610" y="92" width="134" height="40" rx="4"/>
+          <rect x="610" y="150" width="134" height="40" rx="4"/>
+          <!-- arrows clients->core -->
+          <path d="M166 43 H298" marker-end="url(#ah)"/>
+          <path d="M166 109 H298" marker-end="url(#ah)"/>
+          <path d="M166 175 H316" marker-end="url(#ah)"/>
+          <!-- core->external -->
+          <path d="M500 54 H608" marker-end="url(#ah)"/>
+          <path d="M500 112 H608" marker-end="url(#ah)"/>
+          <path d="M500 170 H608" marker-end="url(#ah)"/>
+        </g>
+        <g fill="var(--ink)" font-family="var(--serif)" font-size="12" text-anchor="middle">
+          <text x="91" y="40">Driver app</text><text x="91" y="55" font-size="10" fill="var(--muted)">Expo / RN phone</text>
+          <text x="91" y="106">Operator console</text><text x="91" y="121" font-size="10" fill="var(--muted)">MapLibre web</text>
+          <text x="91" y="172">Tools</text><text x="91" y="187" font-size="10" fill="var(--muted)">simulator, importer</text>
+          <text x="400" y="36" font-weight="700">Supabase · PostgreSQL</text>
+          <text x="400" y="85">RLS · triggers · constraints</text>
+          <text x="400" y="137">Realtime · pg_cron · pg_net</text>
+          <text x="400" y="185">Edge Functions (Deno)</text>
+          <text x="677" y="52">Expo / FCM push</text><text x="677" y="66" font-size="10" fill="var(--muted)">alerts</text>
+          <text x="677" y="110">OpenStreetMap</text><text x="677" y="124" font-size="10" fill="var(--muted)">OSRM · Photon · Overpass</text>
+          <text x="677" y="168">Google Places</text><text x="677" y="182" font-size="10" fill="var(--muted)">optional</text>
+        </g>
+      </svg>
+      <figcaption>Fig. 1.&nbsp;&nbsp;SUTRA system overview. Three clients share one login and one rule set; all safety logic and access control live in the database. Edge Functions mediate every external service so providers can be swapped without a client release.</figcaption>
+    </figure>
+  </div>
+
+  <div class="cols">
+
+    <h2>Introduction</h2>
+    <p class="noindent">Road safety and emergency medical response in Indian cities operate under conditions that most intelligent-transportation research does not assume: lane discipline is weak, traffic is heterogeneous and dense, and the infrastructure needed for vehicle-to-infrastructure (V2I) communication is largely absent. Emergency "green corridors"—temporarily clearing a route for an ambulance or organ-transport vehicle—are today arranged manually by traffic police on a case-by-case basis [12]. They work, but they do not scale, and they depend on human coordination at every junction.</p>
+    <p>The research literature offers two broad families of solutions. The first equips vehicles and intersections with dedicated hardware—optical or infrared emitters, ultra-wideband tags, roadside cameras, or on-board units (OBUs) exchanging IEEE&nbsp;802.11p or C-V2X messages [1], [5], [8]. The second keeps the computation in simulation, predicting signal timing from traffic models without a deployed client [3], [4], [6]. Both assume capital that a city, a hospital fleet, or an individual operator may not have, and neither addresses who is trusted to report a vehicle's state.</p>
+    <p>We argue that a useful subset of connected-vehicle safety can be delivered today with no new hardware at all. SUTRA is a working platform in which a driver's unmodified smartphone streams its position to a managed PostgreSQL database, an operator watches the fleet on a web console, and the database itself performs every safety computation and enforces every access rule. The design rests on one decision that we believe is novel in this domain: <i class="term">the database is the trust boundary</i>. Rather than trusting the client to validate telemetry, respect privileges, or run safety checks, SUTRA enforces all of these with row-level security (RLS), triggers, and column constraints inside Postgres, where a modified client cannot reach.</p>
+    <p>This paper makes the following contributions:</p>
+    <ul>
+      <li><b class="run">C1.</b> A connected-vehicle safety architecture that requires no roadside infrastructure, no OBUs, and no paid map, routing, or positioning keys—only consumer phones and a managed backend (Section III).</li>
+      <li><b class="run">C2.</b> A database-as-trust-boundary model in which validation, safety detection, and privileged state are enforced by RLS, triggers, and constraints, so a hostile client cannot forge or skip them (Sections III, VII).</li>
+      <li><b class="run">C3.</b> Techniques that make 1&nbsp;Hz consumer GPS usable for safety warnings: speed-adaptive reporting and server-side dead reckoning, addressing the accuracy–battery tradeoff repeatedly noted in prior work (Section IV).</li>
+      <li><b class="run">C4.</b> A suite of safety services derived from one position stream—place-aware episode speeding, angle-gated collision warning, wrong-way detection, zone events, and a privacy-preserving nearby-vehicles view (Section V).</li>
+      <li><b class="run">C5.</b> An emergency green corridor with real route guidance and give-way warnings, plus an explicitly simulated signal layer behind a defined adapter interface—an honest, deployable path to real preemption (Section VI).</li>
+      <li><b class="run">C6.</b> A test-, simulation-, and benchmark-based evaluation with an explicit statement of what has and has not been validated (Section VIII).</li>
+    </ul>
+
+    <h2>Related Work</h2>
+    <h3>Emergency vehicle preemption and green corridors</h3>
+    <p class="noindent">Signal preemption for emergency vehicles is a mature field. Surveys classify the methods into route optimization, signal preemption, lane reservation, and mixed strategies [7], and distinguish vehicle-based systems, in which an equipped vehicle signals the intersection directly, from infrastructure-based systems that detect vehicles with roadside sensing [1]. In the Indian context, recent work favours machine-learning prediction of green time under heterogeneous traffic [3] and adaptive corridor generation from real-time data [4], while practitioner accounts describe today's corridors as manual protocols run by police [12]. These approaches either assume detection hardware at the junction or remain in simulation; they do not provide a client that an ordinary driver can run.</p>
+    <h3>Connected-vehicle signal control</h3>
+    <p class="noindent">With connected vehicles, signals can be adjusted before an emergency vehicle arrives so that queues clear in advance; such V2I strategies show substantial reductions in emergency-vehicle travel time in microscopic simulation [5]. Systematic reviews of adaptive signal control in connected-vehicle environments [6] confirm the dependence on a communicating infrastructure, and further find that benefits accrue only above a market-penetration rate on the order of 20–30&nbsp;per&nbsp;cent of connected vehicles. SUTRA targets the same goal but assumes none of that infrastructure exists yet, and therefore treats the signal layer as simulated-but-adapter-ready rather than live (Section VI); it inherits the penetration dependence, a point we return to in Section IX.</p>
+    <h3>Smartphone V2X and collision warning</h3>
+    <p class="noindent">Phone-based safety systems exist but are mostly vehicle-to-pedestrian, or use the phone only as an interface to a C-V2X or 802.11p radio [8], [9]. A recurring finding is that effectiveness depends on positioning accuracy, and that the roughly 1&nbsp;Hz update rate of a consumer GPS, together with the energy cost of keeping it active, is a core limitation when the phone is the information source [9]. SUTRA confronts this limitation directly rather than assuming a higher-rate radio (Section IV).</p>
+    <h3>Smartphone fleet telemetry</h3>
+    <p class="noindent">Commercial telematics increasingly replace dedicated trackers with a phone SDK that reports speed and driving events, and academic studies show that crowd-sourced phone sensing can detect road and driving conditions, though phone-to-vehicle motion and GPS-derived speed complicate the task [10], [11]. This body of work establishes feasibility but does not address server-side trust: the client is assumed cooperative. SUTRA's contribution relative to it is the enforcement model of Section VII.</p>
+    <p><b class="run">The gap.</b> To our knowledge, no prior system combines (i) a hardware-free, key-free client on commodity phones, (ii) database-enforced trust over all telemetry and privilege, and (iii) an emergency corridor with an explicit, labelled simulation of signal preemption behind a defined integration interface. SUTRA occupies that gap, summarized in Table&nbsp;I.</p>
+
+    <div class="span">
+      <div class="figbox">
+        <p class="tabcap">Table I.&nbsp;&nbsp;SUTRA against prior approaches</p>
+        <table class="ieee-table">
+          <thead><tr><th>Approach</th><th>Roadside / OBU hardware</th><th>Paid keys</th><th>Trust model</th><th>Signal preemption</th></tr></thead>
+          <tbody>
+            <tr><td>Beacon / UWB preemption [1]</td><td>Required</td><td>—</td><td>Device-authenticated</td><td>Real, per junction</td></tr>
+            <tr><td>C-V2X / 802.11p V2V [8], [9]</td><td>Required (radio/OBU)</td><td>—</td><td>Cooperative client</td><td>Via V2I, if deployed</td></tr>
+            <tr><td>CV signal control [5], [6]</td><td>Assumed infrastructure</td><td>—</td><td>Simulation</td><td>Real in model</td></tr>
+            <tr><td>Phone telematics [10], [11]</td><td>None</td><td>Often</td><td>Cooperative client</td><td>None</td></tr>
+            <tr><td><b>SUTRA</b></td><td><b>None</b></td><td><b>None</b></td><td><b>DB-enforced</b></td><td><b>Simulated, adapter-ready</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <h2>System Architecture</h2>
+    <p class="noindent">SUTRA has three clients and one backend (Fig.&nbsp;1). The <i class="term">driver app</i> is an Expo / React&nbsp;Native application that streams position from a background task. The <i class="term">operator console</i> is a dependency-light web application rendering the fleet on a MapLibre map. A set of <i class="term">tools</i> provides a fleet simulator and an OpenStreetMap road importer. All three authenticate as ordinary users; there is no privileged client.</p>
+    <p>The backend is a single managed PostgreSQL instance (Supabase) with Realtime change streaming, scheduled jobs (<code>pg_cron</code>), outbound HTTP from triggers (<code>pg_net</code>), and serverless Edge Functions written in Deno. There is no application server of our own. The phone writes one row per vehicle to a live-position table; database triggers then append an immutable track, detect violations, update corridors, and emit events. Realtime pushes row changes to whichever clients are permitted to see them.</p>
+    <p>The organizing principle is that <i class="term">the database is the application</i>. Because every rule lives in the database and is applied to every client identically, the same account and the same policies serve both the driver app and the operator console; role is decided by data (membership in an operators table), not by a separate privileged login or by hiding controls in the browser. External services—routing, geocoding, place search, push—are reached only through Edge Functions, so a provider can be replaced by redeploying a function rather than shipping a new app.</p>
+
+    <div class="span">
+      <figure class="figbox">
+        <svg viewBox="0 0 760 150" role="img" aria-label="Position update data flow">
+          <defs>
+            <marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M2 1L8 5L2 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </marker>
+          </defs>
+          <g fill="none" stroke="currentColor" stroke-width="1" color="var(--ink)">
+            <rect x="14" y="54" width="120" height="40" rx="4"/>
+            <rect x="178" y="54" width="130" height="40" rx="4"/>
+            <rect x="352" y="20" width="150" height="40" rx="4"/>
+            <rect x="352" y="88" width="150" height="40" rx="4"/>
+            <rect x="548" y="54" width="120" height="40" rx="4"/>
+            <rect x="690" y="54" width="56" height="40" rx="4"/>
+            <path d="M134 74 H176" marker-end="url(#ah2)"/>
+            <path d="M308 74 H350 M308 74 H350" marker-end="url(#ah2)"/>
+            <path d="M308 70 H330 V40 H350" marker-end="url(#ah2)"/>
+            <path d="M308 78 H330 V108 H350" marker-end="url(#ah2)"/>
+            <path d="M502 40 H525 V74 H546" marker-end="url(#ah2)"/>
+            <path d="M502 108 H525 V74" />
+            <path d="M668 74 H688" marker-end="url(#ah2)"/>
+          </g>
+          <g fill="var(--ink)" font-family="var(--serif)" font-size="11.5" text-anchor="middle">
+            <text x="74" y="78">phone upsert</text>
+            <text x="243" y="70">constraints</text><text x="243" y="84" font-size="10" fill="var(--muted)">range checks</text>
+            <text x="427" y="44">safety triggers</text>
+            <text x="427" y="112">history + events</text>
+            <text x="608" y="70">Realtime</text><text x="608" y="84" font-size="10" fill="var(--muted)">RLS-scoped</text>
+            <text x="718" y="78">clients</text>
+          </g>
+        </svg>
+        <figcaption>Fig. 2.&nbsp;&nbsp;One position update. The client upserts a single row; constraints reject impossible values, triggers run every safety check and append the immutable track and event log, and Realtime delivers only the rows each subscriber is permitted to read.</figcaption>
+      </figure>
+    </div>
+
+    <h2>Telemetry and the GPS/Battery Tradeoff</h2>
+    <p class="noindent">A consumer GPS yields roughly one fix per second, and keeping it active is the dominant battery cost—both facts that prior smartphone-V2X work identifies as limiting [9]. SUTRA treats 1&nbsp;Hz as the floor and spends it where it matters.</p>
+    <h3>Speed-adaptive reporting</h3>
+    <p class="noindent">The reporting rate is a function of motion: every 1&nbsp;s while moving (and always for an authorized emergency vehicle), every 3&nbsp;s in slow traffic below 20&nbsp;km/h, and every 10&nbsp;s when parked below 2&nbsp;km/h. The GPS sampling rate itself is relaxed only after a vehicle has been stationary for 30&nbsp;s, so a red light is not mistaken for parking. Rate changes are deliberately infrequent, because restarting a background location service is the most failure-prone operation in the app; a failed transition reverts to the previous rate rather than risking the stream.</p>
+    <h3>Server-side dead reckoning</h3>
+    <p class="noindent">Because positions arrive at 1–3&nbsp;s intervals, a map or a proximity calculation using only the last fix would lag reality. SUTRA carries each vehicle forward along its last heading and speed between fixes, and stops extrapolating after six seconds so that a vehicle which has braked or turned does not continue through a wall. This makes the nearby-vehicles view (Section V) move smoothly and keeps collision geometry current without a higher-rate radio.</p>
+    <h3>Operation without signal</h3>
+    <p class="noindent">Positions recorded while the phone has no network are buffered locally and replayed, oldest first, once connectivity returns. Buffered fixes enter the immutable history only—never the live-position table—because replaying stale fixes as current would move the vehicle backward on every map and run safety checks on outdated data. Trips and replay therefore have no gaps, while nothing live is disturbed.</p>
+
+    <h2>Server-Side Safety Services</h2>
+    <p class="noindent">Every service below is computed by the database from the same position stream, so a modified client cannot suppress or falsify a detection. Each check logs and lets the position through if it ever fails, so a single faulty check cannot stop telemetry.</p>
+    <h3>Place-aware speeding</h3>
+    <p class="noindent">The applicable limit is resolved per position in order: a zone limit (the strictest where zones overlap), the limit posted on the nearest imported road segment travelling the vehicle's direction, a default for that road class, then a global default. Speeding is recorded as an <i class="term">episode</i>—one record per period above the limit, retaining the peak speed and closed on dropping 5&nbsp;km/h below it—so hovering at the limit does not churn the record.</p>
+    <div class="algo">
+      <div class="algo-h">Algorithm 1 — speed_limit_at(position)</div>
+      <ol>
+        <li>if position ∈ zones with a limit: return min(zone limits)</li>
+        <li>else if nearest directional road segment has maxspeed: return maxspeed</li>
+        <li>else if road class has a default: return class default</li>
+        <li>else: return global default</li>
+      </ol>
+    </div>
+    <h3>Angle-gated collision warning</h3>
+    <p class="noindent">When two vehicles approach a common point, both are warned several seconds ahead and told the side from which the other is closing. Because consumer GPS is accurate only to 5–10&nbsp;m while lanes are about 3.5&nbsp;m wide, a naïve proximity test would fire on every oncoming or overtaking vehicle. SUTRA therefore computes closest point of approach on current speed and heading and gates warnings on a crossing angle, skipping braking, parked, and stale-position vehicles. Thresholds are stored as data and are tunable without a deployment.</p>
+    <p>Formally, for vehicles with positions <i>p<sub>i</sub></i>, <i>p<sub>j</sub></i> and velocities <i>v<sub>i</sub></i>, <i>v<sub>j</sub></i>, let <i>r</i>&nbsp;=&nbsp;<i>p<sub>i</sub></i>−<i>p<sub>j</sub></i> and <i>v</i>&nbsp;=&nbsp;<i>v<sub>i</sub></i>−<i>v<sub>j</sub></i>. The time to closest approach and the miss distance are</p>
+    <div class="eq">t* = −(r·v) / (v·v),&nbsp;&nbsp;v·v &gt; 0<span class="num">(1)</span></div>
+    <div class="eq">d* = ‖ r + v·t* ‖<span class="num">(2)</span></div>
+    <p class="noindent">A warning is raised when <i>t*</i> ∈ (0, <i>T</i><sub>w</sub>], <i>d*</i> ≤ <i>D</i><sub>min</sub>, and the heading-crossing angle <i>θ</i> satisfies</p>
+    <div class="eq">30° ≤ θ ≤ 150°.<span class="num">(3)</span></div>
+    <p class="noindent">The angular gate (3) rejects collinear traffic—oncoming flow and overtakes—that the distance test (2) alone would flag, given lane widths near 3.5&nbsp;m against 5–10&nbsp;m GPS error.</p>
+    <h3>Wrong-way detection</h3>
+    <p class="noindent">Direction of travel is compared against OpenStreetMap one-way data imported per operating area. A warning requires three consecutive fixes against the arrow, above 10&nbsp;km/h, with no road nearby on which the vehicle could legally be travelling—the opposite carriageway of a divided road is often within GPS error, so it is explicitly excluded. Areas without imported roads are simply not checked.</p>
+    <h3>Zones and events</h3>
+    <p class="noindent">Operators draw zones (school, hospital, restricted, depot); entering or leaving one is recorded, and a zone may carry a message delivered to the driver on entry. Leaving requires two fixes outside, so jitter on a boundary does not flap. Every detection—zone crossing, speeding, harsh braking, wrong way, collision warning, corridor start and end—is written to a single event log the console reads live.</p>
+    <h3>Privacy-preserving surroundings</h3>
+    <p class="noindent">A driver-centred view shows nearby SUTRA vehicles. Realtime cannot serve it, because a driver may read only their own position row and widening that policy would expose the whole fleet to every account. Instead a database function runs as the owner and returns position, speed, heading, and type under an <i class="term">opaque per-caller reference</i>—never a plate, name, or vehicle id—clamped to a 1&nbsp;km radius and dropping fixes older than 15&nbsp;s. Because the reference differs per caller, two drivers cannot correlate observations to re-identify a vehicle.</p>
+
+    <div class="span">
+      <div class="figbox">
+        <p class="tabcap">Table II.&nbsp;&nbsp;Safety services derived from one position stream</p>
+        <table class="ieee-table">
+          <thead><tr><th>Service</th><th>Trigger condition</th><th>Enforced in</th></tr></thead>
+          <tbody>
+            <tr><td>Speeding (episode)</td><td>Above place-resolved limit; closed 5&nbsp;km/h under</td><td>Trigger + constraints</td></tr>
+            <tr><td>Collision warning</td><td>Closing paths at 30°–150°, a few seconds to CPA</td><td>Trigger</td></tr>
+            <tr><td>Wrong way</td><td>3 fixes against one-way arrow, &gt;10&nbsp;km/h</td><td>Trigger + OSM data</td></tr>
+            <tr><td>Harsh braking</td><td>Deceleration above threshold (recorded only)</td><td>Trigger</td></tr>
+            <tr><td>Zone crossing</td><td>Enter / leave (2 fixes to leave)</td><td>Trigger</td></tr>
+            <tr><td>Nearby vehicles</td><td>On demand, owner-run, opaque reference</td><td>SECURITY DEFINER fn</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <h2>Green Corridor and Signal Adapter</h2>
+    <p class="noindent">An emergency vehicle that an operator has authorized selects a destination and opens a corridor. A fastest route is computed by OSRM and drawn for the driver; SUTRA vehicles within 150&nbsp;m of the route and up to 1.5&nbsp;km ahead are warned to give way, with an audible alert. All per-frame work—locating the vehicle's progress along the stored route, advancing junction states, warning vehicles ahead, and ending the corridor on arrival—runs in a single Postgres trigger on the position stream, so it continues to function while the ambulance's app is backgrounded. Corridors also lapse after an hour, and a scheduled job ends any corridor whose vehicle has been silent for two minutes, releasing junctions it held.</p>
+    <h3>What is real and what is simulated</h3>
+    <p class="noindent">We are explicit about this because the system is intended to be shown to traffic authorities. The route, the give-way warnings, and the junctions themselves (OpenStreetMap <code>traffic_signals</code> nodes) are real. The junctions turning amber and then green as the vehicle approaches are <i class="term">simulated</i>: SUTRA neither has nor claims authority over traffic lights. The simulation demonstrates what integration with a city's adaptive signal control would achieve—an effect that connected-vehicle preemption studies quantify at double-digit reductions in travel time [5].</p>
+    <h3>The adapter interface</h3>
+    <p class="noindent">Every junction change on a corridor is recorded as the request SUTRA <i class="term">would</i> issue to a city's signal controller. A defined adapter contract separates SUTRA's corridor logic from any specific controller; in the default simulation mode nothing is dispatched, and a reference implementation of the city side allows end-to-end testing. This turns the honest limitation into a concrete integration path: an authority connecting a controller replaces the simulation without changing the corridor logic.</p>
+
+    <div class="span">
+      <figure class="figbox">
+        <svg viewBox="0 0 760 132" role="img" aria-label="Per-junction state machine on a corridor">
+          <defs>
+            <marker id="ah3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M2 1L8 5L2 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </marker>
+          </defs>
+          <g fill="none" stroke="currentColor" stroke-width="1" color="var(--ink)">
+            <rect x="12" y="30" width="146" height="44" rx="4"/>
+            <rect x="214" y="30" width="146" height="44" rx="4"/>
+            <rect x="416" y="30" width="146" height="44" rx="4"/>
+            <rect x="618" y="30" width="130" height="44" rx="4"/>
+            <path d="M158 52 H212" marker-end="url(#ah3)"/>
+            <path d="M360 52 H414" marker-end="url(#ah3)"/>
+            <path d="M562 52 H616" marker-end="url(#ah3)"/>
+            <path d="M683 74 V104 H85 V74" marker-end="url(#ah3)"/>
+          </g>
+          <g font-family="var(--serif)" font-size="11.5" text-anchor="middle">
+            <g fill="var(--ink)">
+              <text x="85" y="56">Idle</text>
+              <text x="287" y="52">Pre-empt</text><text x="287" y="66" font-size="10" fill="var(--muted)">amber</text>
+              <text x="489" y="52">Green</text><text x="489" y="66" font-size="10" fill="var(--muted)">hold</text>
+              <text x="683" y="56">Passed</text>
+            </g>
+            <g fill="var(--muted)" font-size="10">
+              <text x="185" y="44">≤500 m</text>
+              <text x="387" y="44">≤200 m</text>
+              <text x="589" y="44">cleared</text>
+              <text x="384" y="118">corridor ends → release all junctions</text>
+            </g>
+          </g>
+        </svg>
+        <figcaption>Fig. 3.&nbsp;&nbsp;Per-junction state on a corridor, advanced by the position trigger as the emergency vehicle approaches. States are simulated; the same transitions drive the adapter requests that a real controller would act on. On corridor end (arrival, one-hour cap, or two minutes of silence) every held junction is released.</figcaption>
+      </figure>
+    </div>
+
+    <h2>Security and Privacy Model</h2>
+    <p class="noindent">SUTRA's threat model assumes a driver may run a modified client that fabricates telemetry, replays requests, or attempts to grant itself privilege; the managed database and the operator are trusted. Every consequence below follows from placing enforcement in the database rather than in the client:</p>
+    <ul>
+      <li>Emergency authorization is a vehicle column protected by a <code>BEFORE UPDATE</code> trigger, since Postgres lacks column-level RLS on update; a driver's attempt to set it is rejected, while an administrator acting as the database owner may grant it through an audited function.</li>
+      <li>The live-position table has no emergency column at all; emergency status is derived by joining to the vehicle, so a modified client has nothing to forge.</li>
+      <li>Latitude, longitude, speed, and heading ranges are database constraints, not application code.</li>
+      <li>The immutable track and the violation records are written by triggers, so they cannot be skipped by a client.</li>
+      <li>Alerts are readable only by their addressee or as a broadcast; only operators may send, and only under their own identity. The push endpoint accepts only an alert id and derives everything else server-side, so a replayed call sends nothing.</li>
+      <li>Operator status is granted only by invitation; the operators table has no self-insert policy, so no account can promote itself.</li>
+    </ul>
+    <p>Continuous location data is personal data under India's Digital Personal Data Protection Act, 2023 [14], and a real deployment requires consent and a privacy notice; the opaque-reference design of Section V is a step toward data minimization. Warning drivers to give way is itself lawful and useful: failing to yield to an emergency vehicle carries a statutory penalty under §194E of the Motor Vehicles Act [13].</p>
+
+    <h2>Implementation and Evaluation</h2>
+    <p class="noindent">The driver app is built with Expo and React&nbsp;Native and ships as an Android package; the console is dependency-light web code with MapLibre&nbsp;GL; the backend is 24 PostgreSQL migrations plus Deno Edge Functions. Map rendering, tiles, routing, geocoding, and point-of-interest search use MapLibre, OpenFreeMap, OSRM, Photon/Nominatim, and Overpass respectively, requiring no API key; an optional commercial place-search provider is used only if a server key is configured.</p>
+    <p>We evaluate along three axes rather than claiming a field trial.</p>
+    <p><b class="run">Correctness.</b> The platform carries 214 application tests and 413 backend tests. The backend suite runs against PGlite—PostgreSQL compiled to WebAssembly, in process—so policy, trigger, and Edge-Function logic are verified with neither Docker nor a hosted database (Table&nbsp;III).</p>
+    <p><b class="run">Server cost.</b> Processing one position update, with every safety check active, takes on the order of 6&nbsp;ms on the managed instance. The binding constraints on reporting are the GPS and the mobile network, not the server.</p>
+    <p><b class="run">System behaviour.</b> A fleet simulator injects vehicles that register and report through the same client path as the app, so triggers, violations, corridor warnings, and the surroundings view cannot distinguish them from phones. A two-minute live run exercised the end-to-end system: a speeding episode was caught and alerted, a genuine collision warning fired between two simulated vehicles crossing a junction, and a school-zone message was delivered on entry, with no false harsh-braking or wrong-way flags. Separately, the road importer loaded 2,337 OpenStreetMap road segments around the test area, tolerating an outage of the primary Overpass server by tiling the query and retrying across mirrors.</p>
+
+    <div class="span">
+      <div class="figbox">
+        <p class="tabcap">Table III.&nbsp;&nbsp;Evaluation summary</p>
+        <table class="ieee-table">
+          <thead><tr><th>Measure</th><th>Result</th><th>Method</th></tr></thead>
+          <tbody>
+            <tr><td>Application tests</td><td>214 passing</td><td>Jest</td></tr>
+            <tr><td>Backend tests</td><td>413 passing</td><td>PGlite (Postgres in WASM)</td></tr>
+            <tr><td>Position-update cost</td><td>≈ 6&nbsp;ms</td><td>All checks active</td></tr>
+            <tr><td>Live simulator run</td><td>Speeding, collision, zone all correct; no false positives</td><td>2-min end-to-end</td></tr>
+            <tr><td>Road import</td><td>2,337 segments</td><td>Tiled Overpass, mirror retry</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <h2>Limitations and Future Work</h2>
+    <p class="noindent">We state the limits plainly. The mobile client has not yet been validated on a physical device by field trial; results above are from tests, benchmarks, and the simulated fleet. Spatial queries currently use plain indexes, adequate at present scale but requiring PostGIS once a full city's roads or a few hundred concurrent vehicles are active. Push delivery to a closed app is implemented but delivery receipts are not yet verified, so a message accepted by the push service but later dropped is not visible to the operator. The public OSRM, Photon, Nominatim, and Overpass endpoints carry no availability guarantee and have been observed to refuse data-centre traffic, which is why several lookups retry from the phone. Like any connected-vehicle approach, SUTRA's collision and corridor warnings reach only participating vehicles, so their value grows with adoption and, below a modest penetration rate, supplements rather than replaces conventional measures [6]. Most importantly, signal preemption is simulated: realizing its benefit requires an authority to connect a real controller through the adapter of Section VI. Future work is therefore led by on-road validation, PostGIS-backed spatial indexing, closed-loop delivery confirmation, and a pilot signal integration.</p>
+
+    <h2>Conclusion</h2>
+    <p class="noindent">SUTRA shows that a meaningful part of connected-vehicle safety—live fleet telemetry, place-aware speeding, collision and wrong-way warnings, geofenced events, a privacy-preserving view of surrounding traffic, and an emergency green corridor—can be delivered on unmodified consumer phones and a managed database, with no roadside hardware and no paid keys. Its distinguishing idea is to make the database the trust boundary, so that safety and privilege are enforced where a client cannot interfere. By labelling its simulated signal layer honestly and exposing it behind a defined adapter, the system offers authorities a concrete, low-cost path from demonstration to real preemption.</p>
+
+    <div class="refs">
+      <h2>References</h2>
+      <ol>
+        <li>Emergency-vehicle signal pre-emption at intersections under Indian conditions (Trivandrum case study), <i>Proc. IEEE Int. Conf. Intelligent Transportation Engineering (ICITE)</i>, 2019.</li>
+        <li>"IoT-based intelligent traffic management with dynamic green corridors for emergency-vehicle prioritization," <i>ASEAN Eng. J.</i> (Univ. Teknologi Malaysia).</li>
+        <li>"Smart emergency-vehicle management at a signalized intersection using machine learning," <i>Indian J. Science and Technology.</i></li>
+        <li>Machine-learning-based adaptive green corridors for emergency vehicles, <i>ITM Web of Conferences (ETMIS)</i>, 2026.</li>
+        <li>H. Noori, L. Fu, and S. Shiravi, "A connected-vehicle-based traffic-signal-control strategy for emergency-vehicle preemption," <i>Transportation Research Board 95th Annual Meeting</i>, Paper 16-6763, Washington, D.C., 2016.</li>
+        <li>P. Jing, H. Huang, and L. Chen, "An adaptive traffic-signal control in a connected-vehicle environment: a systematic review," <i>Information</i>, vol.&nbsp;8, no.&nbsp;3, art.&nbsp;101, 2017.</li>
+        <li>Survey of emergency-vehicle preemption methods (routing, scheduling, and other strategies), <i>IFAC-PapersOnLine.</i></li>
+        <li>"An omni-directional collision-warning method based on V2X communication technology," <i>SAE Technical Paper</i> 2017-01-1990, 2017.</li>
+        <li>"Design and evaluation of a V2X communication system for vehicle and pedestrian safety," <i>IEEE Access</i>, 2023.</li>
+        <li>H. Qiu, J. Chen, S. Jain, et&nbsp;al., "Towards robust vehicular context sensing," <i>IEEE Trans. Vehicular Technology</i>, vol.&nbsp;67, no.&nbsp;3, 2018.</li>
+        <li>G. Castignani et&nbsp;al., "Driver behavior profiling using smartphones: a low-cost platform for driver monitoring (SenseFleet)," <i>IEEE Intelligent Transportation Systems Magazine</i>, vol.&nbsp;7, no.&nbsp;1, pp.&nbsp;91–102, 2015.</li>
+        <li>ESRI India, "Green corridor explained: how Indian cities move ambulances through traffic," practitioner blog.</li>
+        <li>Government of India, <i>The Motor Vehicles (Amendment) Act, 2019</i>, §194E (failure to give way to emergency vehicles).</li>
+        <li>Government of India, <i>The Digital Personal Data Protection Act, 2023.</i></li>
+        <li>OpenStreetMap contributors, OpenStreetMap, https://www.openstreetmap.org.</li>
+        <li>Project OSRM, Open Source Routing Machine, https://project-osrm.org.</li>
+        <li>The PostgreSQL Global Development Group, "Row Security Policies," <i>PostgreSQL Documentation.</i></li>
+        <li>MapLibre, MapLibre GL, https://maplibre.org; Supabase, https://supabase.com; Expo, https://expo.dev.</li>
+      </ol>
+    </div>
+
+    <p class="footnote">Preprint prepared in IEEE conference format for review. The evaluation is test-, benchmark-, and simulation-based; the client is not yet field-validated, and traffic-signal states are simulated. References [5], [6], [10], [11] are verified; the remaining citations are abstract-level and should be confirmed against the primary sources before submission.</p>
+
+  </div>
+</div>

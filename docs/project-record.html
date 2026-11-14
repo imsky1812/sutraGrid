@@ -339,6 +339,23 @@ flowchart LR
           </tbody>
         </table>
       </div>
+
+      <h3>Tech stack</h3>
+      <p>TypeScript end to end. No framework on the console and no custom server anywhere — the database is the application. All map services are keyless by default.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Layer</th><th>Stack</th></tr></thead>
+          <tbody>
+            <tr><td>Driver app <code>mobile/</code></td><td>Expo ~57, React Native 0.86, React 19.2, TypeScript ~6. expo-router, expo-location + expo-task-manager (background GPS), expo-notifications, expo-secure-store. MapLibre React Native map, Reanimated 4 + Worklets, Gorhom bottom-sheet, AsyncStorage. <code>@supabase/supabase-js</code>. Built to an Android APK on EAS.</td></tr>
+            <tr><td>Operator console <code>admin-dashboard/</code></td><td>Vanilla JS, HTML and CSS, no build step. MapLibre GL JS, <code>supabase-js</code> over CDN. Pure helpers in <code>console-math.js</code> / <code>replay-math.js</code>.</td></tr>
+            <tr><td>Backend <code>supabase/</code></td><td>Supabase: PostgreSQL (RLS, triggers, constraints; 24 migrations), Realtime, pg_cron, pg_net, Vault. Edge Functions written in Deno / TypeScript.</td></tr>
+            <tr><td>Tools <code>tools/</code></td><td>Node.js (ESM) scripts with <code>supabase-js</code> — fleet simulator and OpenStreetMap road importer.</td></tr>
+            <tr><td>External services</td><td>MapLibre + OpenFreeMap tiles, OSRM routing, Photon / Nominatim geocoding, Overpass (hospitals, junctions, one-way roads). Firebase Cloud Messaging + Expo push. Google Places optional, only when a server key is set.</td></tr>
+            <tr><td>Testing</td><td>Mobile: Jest + jest-expo + Testing Library (214 tests). Database: PGlite (Postgres in WASM) via the Node test runner, no Docker (413 tests).</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout"><p>The mobile app is pinned to Expo v57; its API shifted in that release, so <code>mobile/AGENTS.md</code> points at the exact versioned docs before any app change.</p></div>
     </section>
 
     <section id="timeline">
