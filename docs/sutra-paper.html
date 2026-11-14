@@ -62,9 +62,10 @@
     font-style: italic; margin-bottom: 18px;
   }
   h1.title {
-    font-size: 23px; font-weight: 700; line-height: 1.18;
-    margin: 0 0 16px; text-wrap: balance;
+    font-size: 24px; font-weight: 700; line-height: 1.18;
+    margin: 0 0 6px; text-wrap: balance;
   }
+  .subtitle { font-size: 13.5px; color: var(--muted); font-style: italic; margin: 0 0 15px; text-wrap: balance; }
   .authors { font-size: 14px; margin: 0 0 2px; }
   .affil { font-size: 12.5px; color: var(--muted); font-style: italic; margin: 0 0 1px; }
   .placeholder { color: var(--accent); }
@@ -162,7 +163,8 @@
 <div class="sheet">
   <header class="masthead">
     <div class="venue">Preprint — prepared in IEEE conference format · 2026</div>
-    <h1 class="title">SUTRA: A Zero-Infrastructure, Database-Enforced Connected-Vehicle Safety Platform for Heterogeneous Traffic</h1>
+    <h1 class="title">SUTRA: Smart Urban Traffic and Response Architecture</h1>
+    <p class="subtitle">A zero-infrastructure, database-enforced connected-vehicle safety platform for heterogeneous traffic</p>
     <p class="authors">Sarvesh Kumar Yadav, Aryan Chaudhary, and Dhruv Rastogi</p>
     <p class="affil">Department of Electrical and Computer Engineering, ABES Engineering College</p>
     <p class="affil">Ghaziabad, India&nbsp;·&nbsp;sarveshkyadav18@gmail.com</p>
@@ -226,7 +228,7 @@
     <h2>Introduction</h2>
     <p class="noindent">Road safety and emergency medical response in Indian cities operate under conditions that most intelligent-transportation research does not assume: lane discipline is weak, traffic is heterogeneous and dense, and the infrastructure needed for vehicle-to-infrastructure (V2I) communication is largely absent. Emergency "green corridors"—temporarily clearing a route for an ambulance or organ-transport vehicle—are today arranged manually by traffic police on a case-by-case basis [12]. They work, but they do not scale, and they depend on human coordination at every junction.</p>
     <p>The research literature offers two broad families of solutions. The first equips vehicles and intersections with dedicated hardware—optical or infrared emitters, ultra-wideband tags, roadside cameras, or on-board units (OBUs) exchanging IEEE&nbsp;802.11p or C-V2X messages [1], [5], [8]. The second keeps the computation in simulation, predicting signal timing from traffic models without a deployed client [3], [4], [6]. Both assume capital that a city, a hospital fleet, or an individual operator may not have, and neither addresses who is trusted to report a vehicle's state.</p>
-    <p>We argue that a useful subset of connected-vehicle safety can be delivered today with no new hardware at all. SUTRA is a working platform in which a driver's unmodified smartphone streams its position to a managed PostgreSQL database, an operator watches the fleet on a web console, and the database itself performs every safety computation and enforces every access rule. The design rests on one decision that we believe is novel in this domain: <i class="term">the database is the trust boundary</i>. Rather than trusting the client to validate telemetry, respect privileges, or run safety checks, SUTRA enforces all of these with row-level security (RLS), triggers, and column constraints inside Postgres, where a modified client cannot reach.</p>
+    <p>We argue that a useful subset of connected-vehicle safety can be delivered today with no new hardware at all. SUTRA (Smart Urban Traffic and Response Architecture) is a working platform in which a driver's unmodified smartphone streams its position to a managed PostgreSQL database, an operator watches the fleet on a web console, and the database itself performs every safety computation and enforces every access rule. The design rests on one decision that we believe is novel in this domain: <i class="term">the database is the trust boundary</i>. Rather than trusting the client to validate telemetry, respect privileges, or run safety checks, SUTRA enforces all of these with row-level security (RLS), triggers, and column constraints inside Postgres, where a modified client cannot reach.</p>
     <p>This paper makes the following contributions:</p>
     <ul>
       <li><b class="run">C1.</b> A connected-vehicle safety architecture that requires no roadside infrastructure, no OBUs, and no paid map, routing, or positioning keys—only consumer phones and a managed backend (Section III).</li>
