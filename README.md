@@ -324,7 +324,7 @@ npm run apk              # gradlew assembleDebug with ninja parallelism capped
 
 ```bash
 cd mobile         && npm test && npm run typecheck   # 214 tests
-cd supabase/tests && npm install && npm test         # 436 tests
+cd supabase/tests && npm install && npm test         # 437 tests
 ```
 
 Schema and RLS tests run against **PGlite** — Postgres compiled to WASM, in

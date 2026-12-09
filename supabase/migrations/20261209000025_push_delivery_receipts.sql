@@ -139,6 +139,7 @@ set search_path = ''
 as $$
 declare
   updated integer;
+  gone    jsonb;
 begin
   with results as (
     select
@@ -156,16 +157,29 @@ begin
     from results res
     where p.ticket_id = res.ticket_id
       and p.status = 'pending'
-    returning p.token, res.error
+    returning p.token, p.created_at, res.error
   )
-  select count(*) into updated from applied;
+  -- Count what settled, and collect only the devices this call found
+  -- unregistered, each with the time its push was sent.
+  select
+    count(*)::integer,
+    coalesce(
+      jsonb_agg(jsonb_build_object('token', token, 'sent_at', created_at))
+        filter (where error = 'DeviceNotRegistered'),
+      '[]'::jsonb
+    )
+  into updated, gone
+  from applied;
 
-  -- Forget devices Expo now reports as unregistered, the same as on send.
+  -- Forget a device Expo reports as unregistered, the same as on send - but
+  -- only the ones in this call, and only if the device has not been registered
+  -- again since that push was sent. A token can move to another account
+  -- (register_push_token), and an old failure must never drop a live, newer
+  -- registration of the same token.
   delete from public.device_tokens d
-   where d.token in (
-     select p.token from public.push_receipts p
-     where p.status = 'failed' and p.error = 'DeviceNotRegistered'
-   );
+   using jsonb_to_recordset(gone) as g(token text, sent_at timestamptz)
+   where d.token = g.token
+     and d.updated_at <= g.sent_at;
 
   return updated;
 end;

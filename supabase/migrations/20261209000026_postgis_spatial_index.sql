@@ -34,8 +34,23 @@ begin
 
   create extension if not exists postgis;
 
+  -- PostGIS installs into a normal schema (on Supabase: extensions; a missing
+  -- schema in a search_path is ignored, so naming both is safe wherever it
+  -- landed). Set it for this block so the generated-column expressions, the
+  -- geometry type and the GiST opclass resolve during the ALTERs below. The
+  -- two functions carry the same search_path of their own, because they call
+  -- PostGIS at run time - the reason an empty search_path would have let them
+  -- create cleanly and then throw on the first real call.
+  set local search_path = public, extensions;
+
   -- -------------------------------------------------------------------------
   -- Geometry kept in step with lat/lng by the database, and GiST-indexed.
+  --
+  -- NOTE: `add column ... generated ... stored` rewrites each table under an
+  -- ACCESS EXCLUSIVE lock, and vehicle_positions is the live upsert path, so run
+  -- this at low traffic. Each later upsert also recomputes the geometry and
+  -- maintains the GiST index - acceptable at the scale this is for, but worth a
+  -- load check before a large fleet relies on it.
   -- -------------------------------------------------------------------------
 
   -- One point per live vehicle, derived from its reported position.
@@ -72,7 +87,7 @@ begin
     language plpgsql
     stable
     security definer
-    set search_path = ''
+    set search_path = public, extensions
     as $fn$
     declare
       near_m  constant double precision := 20;
@@ -151,7 +166,7 @@ begin
     )
     language plpgsql
     security definer
-    set search_path = ''
+    set search_path = public, extensions
     as $fn$
     declare
       radius  real := least(greatest(coalesce(p_radius_m, 400), 50), 1000);

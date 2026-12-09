@@ -133,6 +133,27 @@ describe('applying receipts', () => {
     assert.deepEqual(left, [token(3)]);
   });
 
+  // A token can move to another account between the failed push and the receipt
+  // check. An old failure must not drop the new owner's live registration.
+  test('a device re-registered after the failure is kept', async () => {
+    const { db, alertId } = await setup();
+    // A push sent to token(1) half an hour ago, which Expo now reports failed.
+    await db.query(
+      `insert into public.push_receipts (ticket_id, alert_id, token, created_at)
+       values ('old', $1, $2, now() - interval '30 minutes')`,
+      [alertId, token(1)],
+    );
+    // The phone later signs in as OTHER and re-registers the same token.
+    await asUser(db, OTHER, async () => {
+      await db.query(`select public.register_push_token($1, $2, 'android')`, [token(1), THEIRS]);
+      await db.exec('commit; begin');
+    });
+    await apply(db, [{ ticket_id: 'old', status: 'error', error: 'DeviceNotRegistered' }]);
+    const row = (await db.query(`select user_id from public.device_tokens where token = $1`, [token(1)])).rows;
+    assert.equal(row.length, 1, 'the re-registered device is kept');
+    assert.equal(row[0].user_id, OTHER, 'and belongs to its new owner');
+  });
+
   test('a receipt for an already-settled ticket changes nothing', async () => {
     const { db, alertId } = await setup();
     await record(db, [{ ticket_id: 't1', alert_id: Number(alertId), token: token(1) }]);

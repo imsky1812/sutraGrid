@@ -5,6 +5,7 @@ name: tests
 # WASM) in process, and the app suite is plain Jest.
 on:
   push:
+    branches: [main]
   pull_request:
 
 jobs:

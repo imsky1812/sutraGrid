@@ -351,7 +351,7 @@ flowchart LR
             <tr><td>Backend <code>supabase/</code></td><td>Supabase: PostgreSQL (RLS, triggers, constraints; 26 migrations, PostGIS spatial index), Realtime, pg_cron, pg_net, Vault. Edge Functions written in Deno / TypeScript.</td></tr>
             <tr><td>Tools <code>tools/</code></td><td>Node.js (ESM) scripts with <code>supabase-js</code> — fleet simulator and OpenStreetMap road importer.</td></tr>
             <tr><td>External services</td><td>MapLibre + OpenFreeMap tiles, OSRM routing, Photon / Nominatim geocoding, Overpass (hospitals, junctions, one-way roads). Firebase Cloud Messaging + Expo push. Google Places optional, only when a server key is set.</td></tr>
-            <tr><td>Testing</td><td>Mobile: Jest + jest-expo + Testing Library (214 tests). Database: PGlite (Postgres in WASM) via the Node test runner, no Docker (436 tests).</td></tr>
+            <tr><td>Testing</td><td>Mobile: Jest + jest-expo + Testing Library (214 tests). Database: PGlite (Postgres in WASM) via the Node test runner, no Docker (437 tests).</td></tr>
           </tbody>
         </table>
       </div>
@@ -500,7 +500,7 @@ flowchart LR
           <thead><tr><th>Suite</th><th>Count</th><th>Runs on</th></tr></thead>
           <tbody>
             <tr><td>App: screens, alerts, corridor, telemetry</td><td class="num">214 passing</td><td>Jest</td></tr>
-            <tr><td>Database rules and triggers, Edge Function handlers, console helpers</td><td class="num">436 passing</td><td>PGlite (Postgres in WASM), no Docker</td></tr>
+            <tr><td>Database rules and triggers, Edge Function handlers, console helpers</td><td class="num">437 passing</td><td>PGlite (Postgres in WASM), no Docker</td></tr>
           </tbody>
         </table>
       </div>
@@ -531,7 +531,7 @@ flowchart LR
         <li>The public OSRM, Photon, Nominatim and Overpass servers have no uptime guarantee; Nominatim already refuses Supabase's servers outright and on 16 October every Overpass server was down at once, which is why search and the Nearest buttons go to Photon first. Corridor junctions still depend on Overpass. Without a Google key the Nearest buttons are only as good as OpenStreetMap, which around Ghaziabad has no police or fire station within 3 km of the test phone and maps some clinics as hospitals. The junction lookup is often refused or rate-limited, so it retries from the phone; a corridor still starts without junctions if both fail.</li>
         <li>EAS build artifacts expire after 14 days, so a download link older than that returns 404 and the app has to be rebuilt.</li>
         <li>Spatial lookups use plain indexes, which is fine at today's scale (about 6 ms per position update with every check running) but will need PostGIS once roads for a whole city are imported or a few hundred vehicles are active. Deferred deliberately; the trigger is written down in the roadmap.</li>
-        <li>The PostGIS spatial index (migration 26) is guarded off in the WASM test harness, which cannot load PostGIS, so its indexed path is verified on a Supabase branch database rather than in the suite. The planar functions it replaces stay the tested behaviour contract; this changes only how fast the same answer is found.</li>
+        <li>The PostGIS spatial index (migration 26) is guarded off in the WASM test harness, which cannot load PostGIS, so its indexed path must be verified on a Supabase branch database - and by actually <em>calling</em> <code>nearby_vehicles</code> and <code>speed_limit_at</code>, not merely applying the migration. A critical review caught that an earlier draft of those functions resolved PostGIS names only at run time, so the migration would have deployed clean and then thrown on the first call; they now set <code>search_path = public, extensions</code>. The planar functions they replace stay the tested behaviour contract; this changes only how fast the same answer is found.</li>
       </ul>
     </section>
 
