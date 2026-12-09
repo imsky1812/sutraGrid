@@ -1,0 +1,48 @@
+name: tests
+
+# Run both test suites on every push and pull request. Neither needs Docker or
+# a hosted database: the schema/RLS suite boots PGlite (Postgres compiled to
+# WASM) in process, and the app suite is plain Jest.
+on:
+  push:
+  pull_request:
+
+jobs:
+  database:
+    name: schema, RLS, triggers, handlers (PGlite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Node 24: the handler tests import .ts files directly and rely on
+          # native TypeScript type-stripping (unflagged on 22.18+/24).
+          node-version: '24'
+      - name: Install
+        working-directory: supabase/tests
+        run: npm ci
+      - name: Test
+        working-directory: supabase/tests
+        # Concurrency is pinned to 1 inside the package script: each test boots
+        # its own WASM Postgres, and parallel files exhaust memory.
+        run: npm test
+
+  mobile:
+    name: app (Jest + typecheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install
+        working-directory: mobile
+        # mobile/.npmrc sets legacy-peer-deps=true (Expo 57 react-dom peer skew),
+        # so npm ci resolves the same way it does locally.
+        run: npm ci
+      - name: Test
+        working-directory: mobile
+        run: npm test
+      - name: Typecheck
+        working-directory: mobile
+        run: npm run typecheck

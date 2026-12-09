@@ -208,6 +208,7 @@ the phone and a corridor starts without junctions if both fail.
 | `corridors`, `corridor_route_points`, `corridor_signals`, `corridor_warnings` | Green corridors: route, simulated junction states, drivers warned |
 | `operators`, `operator_invites` | Who may watch the whole fleet |
 | `device_tokens` | Which phone is in which vehicle, for push |
+| `push_receipts` | One row per push ticket, marked delivered or failed once Expo's receipt is checked |
 | `events` | Everything that happens to a vehicle, in a fixed set of kinds |
 | `zones`, `zone_presence` | Operator-drawn areas, and who is inside them |
 | `road_segments` | OpenStreetMap roads: direction, one-way, posted limit |
@@ -268,6 +269,7 @@ npx supabase functions deploy geocode
 npx supabase functions deploy corridor
 npx supabase functions deploy nearby
 npx supabase functions deploy notify
+npx supabase functions deploy push-receipts
 ```
 
 Push also needs two Vault secrets the alerts trigger reads, so migrations stay
@@ -322,7 +324,7 @@ npm run apk              # gradlew assembleDebug with ninja parallelism capped
 
 ```bash
 cd mobile         && npm test && npm run typecheck   # 214 tests
-cd supabase/tests && npm install && npm test         # 413 tests
+cd supabase/tests && npm install && npm test         # 436 tests
 ```
 
 Schema and RLS tests run against **PGlite** — Postgres compiled to WASM, in
@@ -332,6 +334,11 @@ Supabase's own runtime; `db push` is where that gets confirmed.
 
 The runner is pinned to `--test-concurrency=1`: each test boots its own WASM
 Postgres, and running files in parallel exhausts memory.
+
+Both suites run in **CI** on every push and pull request
+(`.github/workflows/tests.yml`), on Node 24, needing no Docker and no hosted
+database. Node 24 matters: the handler tests import the functions' `.ts` files
+directly and rely on native TypeScript type-stripping.
 
 ---
 

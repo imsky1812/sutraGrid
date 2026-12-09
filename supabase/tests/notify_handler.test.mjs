@@ -38,7 +38,7 @@ const ok = (payload) => new Response(JSON.stringify(payload), { status: 200 });
  * Records every call so tests can assert on what was sent where.
  */
 function fake({ claim = [claimed()], push = null } = {}) {
-  const calls = { claim: [], push: [], forget: [] };
+  const calls = { claim: [], push: [], forget: [], record: [] };
   const fetchImpl = async (url, init) => {
     const body = JSON.parse(init.body);
     if (url.endsWith('/rpc/claim_alert_push')) {
@@ -48,6 +48,10 @@ function fake({ claim = [claimed()], push = null } = {}) {
     if (url.endsWith('/rpc/forget_push_tokens')) {
       calls.forget.push(body);
       return ok(body.p_tokens.length);
+    }
+    if (url.endsWith('/rpc/record_push_tickets')) {
+      calls.record.push(body);
+      return ok(body.p_rows.length);
     }
     calls.push.push(body);
     if (push) return push(body, calls.push.length);
@@ -97,6 +101,28 @@ test('pushes to every device the database named', async () => {
   assert.equal(res.status, 200);
   assert.equal(body.sent, 2);
   assert.deepEqual(calls.push[0].map((m) => m.to), [tok(1), tok(2)]);
+});
+
+// Expo returns a receipt id per accepted push; those are recorded so delivery
+// can be confirmed later (push_receipts).
+test('records the tickets Expo accepted, for a later delivery check', async () => {
+  const { deps, calls } = fake({
+    claim: [claimed({ tokens: [tok(1), tok(2)] })],
+    push: (body) => ok({ data: body.map((_, i) => ({ status: 'ok', id: `rcpt-${i}` })) }),
+  });
+  await handler(post({ alert_id: 42 }), deps);
+  assert.equal(calls.record.length, 1);
+  assert.deepEqual(calls.record[0].p_rows, [
+    { ticket_id: 'rcpt-0', alert_id: 42, token: tok(1) },
+    { ticket_id: 'rcpt-1', alert_id: 42, token: tok(2) },
+  ]);
+});
+
+// No ticket id means nothing to check later, so nothing is recorded.
+test('records nothing when Expo returns no receipt ids', async () => {
+  const { deps, calls } = fake({ push: (body) => ok({ data: body.map(() => ({ status: 'ok' })) }) });
+  await handler(post({ alert_id: 42 }), deps);
+  assert.equal(calls.record.length, 0);
 });
 
 // A replayed request, or one for an alert already pushed, must cost nothing.

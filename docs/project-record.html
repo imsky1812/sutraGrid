@@ -290,7 +290,7 @@
 
   <main>
     <header class="doc-head">
-      <div class="eyebrow">Project record · as of 16 October 2026</div>
+      <div class="eyebrow">Project record · as of 9 December 2026</div>
       <h1>SUTRA: live vehicle telemetry and green corridors</h1>
       <p class="lede">An Android app streams each vehicle's position to Supabase. A web console lets traffic control watch the fleet and send alerts, and authorized emergency vehicles can open a green corridor that warns drivers ahead to give way.</p>
       <div class="meta">
@@ -309,7 +309,7 @@
         <div><span>Latest APK</span><a href="https://expo.dev/artifacts/eas/1OW_FrDJvRiWY6TGYWWFQR9L5zBvHkMR8T6gCHuKvfU.apk">sutra-vehicle-oct16-adaptive.apk</a><br><small class="mono">EAS build 7ff1befc · 16 Oct 2026 · link expires 30 Oct</small></div>
         <div><span>Supabase project</span><code>ytqpjxpzhgintwpbujcy</code></div>
         <div><span>EAS project</span><code>@imsky1812s-org/sutra-vehicle</code></div>
-        <div><span>Edge Functions</span><code>directions · geocode · corridor · nearby · notify · signal-dispatch</code></div>
+        <div><span>Edge Functions</span><code>directions · geocode · corridor · nearby · notify · push-receipts · signal-dispatch</code></div>
       </div>
     </section>
 
@@ -334,7 +334,7 @@ flowchart LR
             <tr><td>Driver app</td><td>Expo / React Native, MapLibre map, background location, notifications</td><td>Android APK built on EAS</td></tr>
             <tr><td>Operator console</td><td>Plain HTML/JS with MapLibre GL and Supabase JS</td><td>EAS Hosting</td></tr>
             <tr><td>Database</td><td>24 migrations: tables, RLS, triggers, retention, pg_cron, Realtime publications</td><td>Supabase</td></tr>
-            <tr><td>Edge Functions</td><td><code>directions</code> (OSRM), <code>geocode</code> (Photon, Nominatim as fallback), <code>corridor</code> (OSRM + Overpass), <code>nearby</code> (Google Places when a key is set, then Photon, then Overpass), <code>notify</code> (Expo push), <code>signal-dispatch</code> (off until a city connects a controller)</td><td>Supabase</td></tr>
+            <tr><td>Edge Functions</td><td><code>directions</code> (OSRM), <code>geocode</code> (Photon, Nominatim as fallback), <code>corridor</code> (OSRM + Overpass), <code>nearby</code> (Google Places when a key is set, then Photon, then Overpass), <code>notify</code> (Expo push), <code>push-receipts</code> (checks Expo delivery on a schedule), <code>signal-dispatch</code> (off until a city connects a controller)</td><td>Supabase</td></tr>
             <tr><td>Fleet simulator</td><td>Vehicles that report like phones, for demonstrating without one device each</td><td><code>tools/</code>, run on a laptop</td></tr>
           </tbody>
         </table>
@@ -348,10 +348,10 @@ flowchart LR
           <tbody>
             <tr><td>Driver app <code>mobile/</code></td><td>Expo ~57, React Native 0.86, React 19.2, TypeScript ~6. expo-router, expo-location + expo-task-manager (background GPS), expo-notifications, expo-secure-store. MapLibre React Native map, Reanimated 4 + Worklets, Gorhom bottom-sheet, AsyncStorage. <code>@supabase/supabase-js</code>. Built to an Android APK on EAS.</td></tr>
             <tr><td>Operator console <code>admin-dashboard/</code></td><td>Vanilla JS, HTML and CSS, no build step. MapLibre GL JS, <code>supabase-js</code> over CDN. Pure helpers in <code>console-math.js</code> / <code>replay-math.js</code>.</td></tr>
-            <tr><td>Backend <code>supabase/</code></td><td>Supabase: PostgreSQL (RLS, triggers, constraints; 24 migrations), Realtime, pg_cron, pg_net, Vault. Edge Functions written in Deno / TypeScript.</td></tr>
+            <tr><td>Backend <code>supabase/</code></td><td>Supabase: PostgreSQL (RLS, triggers, constraints; 26 migrations, PostGIS spatial index), Realtime, pg_cron, pg_net, Vault. Edge Functions written in Deno / TypeScript.</td></tr>
             <tr><td>Tools <code>tools/</code></td><td>Node.js (ESM) scripts with <code>supabase-js</code> — fleet simulator and OpenStreetMap road importer.</td></tr>
             <tr><td>External services</td><td>MapLibre + OpenFreeMap tiles, OSRM routing, Photon / Nominatim geocoding, Overpass (hospitals, junctions, one-way roads). Firebase Cloud Messaging + Expo push. Google Places optional, only when a server key is set.</td></tr>
-            <tr><td>Testing</td><td>Mobile: Jest + jest-expo + Testing Library (214 tests). Database: PGlite (Postgres in WASM) via the Node test runner, no Docker (413 tests).</td></tr>
+            <tr><td>Testing</td><td>Mobile: Jest + jest-expo + Testing Library (214 tests). Database: PGlite (Postgres in WASM) via the Node test runner, no Docker (436 tests).</td></tr>
           </tbody>
         </table>
       </div>
@@ -386,6 +386,7 @@ flowchart LR
         <li><time>16 Oct</time><div><b>Place search fixed</b><p>Reported from the phone: searching for a place showed "Edge Function returned a non-2xx status code". OpenStreetMap's Nominatim had started refusing every request from Supabase's servers (403), so every search and every place name for a tapped point failed. Search now asks Photon, another free OpenStreetMap geocoder that accepts them, and keeps Nominatim as a fallback. A server-side change: no new APK needed. Checked live with local searches such as "Ghaziabad railway station" and "ABES Engineering College".</p></div></li>
         <li><time>16 Oct</time><div><b>Nearest hospital, fire and police fixed</b><p>Reported next: the Nearest hospital button showed the same error. Every public Overpass server was down or refusing, even from an ordinary network, so both the server's lookup and the phone's own retry failed. The lookup now asks Photon first for every hospital, fire station or police station in a box around the driver - by category, so a hospital need not have "hospital" in its name - and sorts them by distance, with Overpass and Nominatim behind it. Server-side again, no new APK. Checked live from Crossings Republik: a hospital at 1.8 km, police at 3.3 km, a fire station at 13 km.</p></div></li>
         <li><time>16 Oct</time><div><b>Google Places, ready to switch on</b><p>Reported next: Google Maps shows a hospital and a police station within 1-2 km, the app's answers were further. Checked from the phone's own position: OpenStreetMap has hospitals from 1.2 km but no police or fire station within 3 km at all, so no free OpenStreetMap service can match Google there. The Nearest buttons now use Google Places first whenever a <code>GOOGLE_PLACES_KEY</code> secret is set on the server, ranked by distance, falling back to the free sources if the key is missing, refused or over quota. The key never goes in the app. Deployed and waiting on a key.</p></div></li>
+        <li><time>9 Dec</time><div><b>Finishing the codeable roadmap: CI, push receipts, PostGIS</b><p>The three parts of the backlog that could still be written in code. <b>Continuous integration:</b> a GitHub Actions workflow runs both suites on every push and pull request - the schema/RLS/handler tests on PGlite and the app's Jest + typecheck - on Node 24, no Docker. <b>Push delivery receipts:</b> <code>notify</code> now records every Expo ticket, and a new <code>push-receipts</code> Edge Function checks them on a pg_cron schedule and marks each push delivered or failed, forgetting a device Expo reports as unregistered; operators see the push settle live. <b>PostGIS (phase 10, brought forward):</b> a generated geometry column and GiST index on <code>vehicle_positions</code> and <code>road_segments</code>, with the two hot lookups switched to <code>ST_DWithin</code> - guarded off in the WASM harness, which cannot load PostGIS, so the planar fallback stays the tested contract and the indexed path is verified on a branch database. The remaining gaps are now physical: a real-device run and a live Firebase push, neither of which is code.</p></div></li>
         <li><time>22 Sep</time><div><b>Alerts, green corridor, layout</b><p>Beeping alerts and automatic overspeed warnings. The green corridor end to end. Internal database functions locked down. Keyboard and screen-edge alignment fixed across the app. This record added to the repository as <code>docs/project-record.html</code>, kept up to date with every change.</p></div></li>
       </ol>
     </section>
@@ -478,6 +479,7 @@ flowchart LR
             <tr><td><code>operators</code>, <code>operator_invites</code></td><td>Who may watch the whole fleet</td></tr>
             <tr><td><code>emergency_grants</code></td><td>Who granted emergency authorization, to which vehicle, when</td></tr>
             <tr><td><code>device_tokens</code></td><td>Which phone is in which vehicle, so a push reaches the right driver</td></tr>
+            <tr><td><code>push_receipts</code></td><td>One row per push ticket, marked delivered or failed once Expo's receipt is checked (live in the console)</td></tr>
             <tr><td><code>events</code></td><td>Everything that happens to a vehicle, one row each, in a fixed set of kinds</td></tr>
             <tr><td><code>zones</code>, <code>zone_presence</code></td><td>Areas drawn by operators, and which vehicles are inside them</td></tr>
             <tr><td><code>road_segments</code></td><td>OpenStreetMap roads: direction of travel, one-way, posted limits</td></tr>
@@ -498,7 +500,7 @@ flowchart LR
           <thead><tr><th>Suite</th><th>Count</th><th>Runs on</th></tr></thead>
           <tbody>
             <tr><td>App: screens, alerts, corridor, telemetry</td><td class="num">214 passing</td><td>Jest</td></tr>
-            <tr><td>Database rules and triggers, Edge Function handlers, console helpers</td><td class="num">413 passing</td><td>PGlite (Postgres in WASM), no Docker</td></tr>
+            <tr><td>Database rules and triggers, Edge Function handlers, console helpers</td><td class="num">436 passing</td><td>PGlite (Postgres in WASM), no Docker</td></tr>
           </tbody>
         </table>
       </div>
@@ -522,14 +524,14 @@ flowchart LR
     <section id="limits">
       <h2>Known limits</h2>
       <ul>
-        <li>Push to a closed app is built, Firebase is configured and the latest APK carries it, but a notification on a closed phone has not yet been seen. Expo's delivery receipts are not checked, and the app writes a receipt only when an alert reaches it open, so the console cannot confirm a push to a closed app; it says "not yet seen in the app" rather than guessing.</li>
+        <li>Push to a closed app is built and the latest APK carries it, but a notification on a closed phone has not yet been seen on a device. Expo's delivery receipts are now recorded and checked on a schedule (the <code>push-receipts</code> function marks each push delivered or failed by FCM, and forgets a device Expo reports as unregistered), so the console can tell an FCM delivery from an open-app receipt. End to end this still waits on a live Firebase project, like the rest of push.</li>
         <li>Place search matches names, so a bare word like "hospital" finds places called that rather than the nearest hospital; the Nearest hospital, fire station and police buttons are the way to find those. The app also shows the server's generic "non-2xx status code" text when a function fails, rather than its reason; fixing that needs an app rebuild.</li>
         <li>“Fastest” route uses speed limits, not live traffic; live traffic needs the authority’s feed or a paid provider.</li>
         <li>Only drivers running SUTRA get corridor warnings.</li>
         <li>The public OSRM, Photon, Nominatim and Overpass servers have no uptime guarantee; Nominatim already refuses Supabase's servers outright and on 16 October every Overpass server was down at once, which is why search and the Nearest buttons go to Photon first. Corridor junctions still depend on Overpass. Without a Google key the Nearest buttons are only as good as OpenStreetMap, which around Ghaziabad has no police or fire station within 3 km of the test phone and maps some clinics as hospitals. The junction lookup is often refused or rate-limited, so it retries from the phone; a corridor still starts without junctions if both fail.</li>
         <li>EAS build artifacts expire after 14 days, so a download link older than that returns 404 and the app has to be rebuilt.</li>
         <li>Spatial lookups use plain indexes, which is fine at today's scale (about 6 ms per position update with every check running) but will need PostGIS once roads for a whole city are imported or a few hundred vehicles are active. Deferred deliberately; the trigger is written down in the roadmap.</li>
-        <li>No CI: the tests run only when someone runs them. The app suite can also time out when the machine is busy running the database suite at the same time.</li>
+        <li>The PostGIS spatial index (migration 26) is guarded off in the WASM test harness, which cannot load PostGIS, so its indexed path is verified on a Supabase branch database rather than in the suite. The planar functions it replaces stay the tested behaviour contract; this changes only how fast the same answer is found.</li>
       </ul>
     </section>
 

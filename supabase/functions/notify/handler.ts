@@ -197,6 +197,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   let sent = 0;
   const failures = new Set<string>();
   const gone: string[] = [];
+  // Tickets Expo accepted, to check for delivery later (push_receipts).
+  const recorded: { ticket_id: string; alert_id: number; token: string }[] = [];
 
   for (let i = 0; i < messages.length; i += BATCH) {
     const batch = messages.slice(i, i + BATCH);
@@ -212,6 +214,9 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     tickets.forEach((ticket, k) => {
       if (ticket.status === 'ok') {
         sent += 1;
+        // Expo returns a receipt id on an accepted push; keep it so the
+        // push-receipts function can later ask whether FCM delivered it.
+        if (ticket.id) recorded.push({ ticket_id: ticket.id, alert_id: alert.alert_id, token: batch[k].to });
         return;
       }
       const reason = ticket.details?.error ?? ticket.message ?? 'unknown';
@@ -227,6 +232,16 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       await rpc(deps, 'forget_push_tokens', { p_tokens: gone });
     } catch (e) {
       console.error('[notify] could not forget devices:', (e as Error).message);
+    }
+  }
+
+  // Record accepted tickets for later delivery checks. Best-effort: a push that
+  // was already sent must not be undone by a bookkeeping failure.
+  if (recorded.length > 0) {
+    try {
+      await rpc(deps, 'record_push_tickets', { p_rows: recorded });
+    } catch (e) {
+      console.error('[notify] could not record tickets:', (e as Error).message);
     }
   }
 

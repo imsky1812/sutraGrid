@@ -270,7 +270,7 @@
   <tr><td>7</td><td>Collision / near-miss warning</td><td><span class="tag done">Done · 16 Oct</span></td></tr>
   <tr><td>8</td><td>Richer violation types</td><td><span class="tag done">Done · 16 Oct</span></td></tr>
   <tr><td>9</td><td>Geofencing + event engine</td><td><span class="tag done">Done · 16 Oct</span></td></tr>
-  <tr><td>10</td><td>PostGIS spatial queries</td><td><span class="tag low">Deferred — see trigger</span></td></tr>
+  <tr><td>10</td><td>PostGIS spatial queries</td><td><span class="tag done">Done · 9 Dec</span></td></tr>
   <tr><td>11</td><td>Per-road speed limits</td><td><span class="tag done">Done · 16 Oct</span></td></tr>
   <tr><td>12</td><td>Signal-adapter interface</td><td><span class="tag done">Done · 16 Oct</span></td></tr>
   <tr><td>13</td><td>Offline buffering</td><td><span class="tag done">Done · 16 Oct</span></td></tr>
@@ -657,7 +657,21 @@
   <div class="phase-head">
     <span class="phase-no">PHASE 10</span>
     <h3>PostGIS spatial queries</h3>
-    <span class="tag low">Deferred · 16 Oct</span>
+    <span class="tag done">Done · 9 Dec</span>
+  </div>
+  <div class="callout">
+    <p>
+      <strong>Shipped 9 December, brought forward.</strong> A generated geometry
+      column on <code>vehicle_positions</code> and <code>road_segments</code>, a
+      GiST index over each, and the two hot lookups (<code>speed_limit_at</code>
+      and <code>nearby_vehicles</code>) switched to <code>ST_DWithin</code>. The
+      whole migration is guarded on PostGIS being available, so the WASM test
+      harness - which cannot load PostGIS - skips it and keeps the planar
+      functions, and their tests keep passing. The indexed path is therefore
+      verified on a Supabase branch database, not in the harness; the planar path
+      stays the behaviour contract, and this only changes how fast the same
+      answer is found. The original reasoning, kept for the record:
+    </p>
   </div>
   <div class="callout">
     <p>
@@ -977,6 +991,41 @@
     <code>GOOGLE_PLACES_KEY</code> is set; a missing, refused or exhausted key
     falls back to the free sources. Deployed; switches on when a key is added.
     4 tests.
+  </p>
+</div>
+
+<div class="phase">
+  <div class="phase-head">
+    <span class="phase-no">9 DEC</span>
+    <h3>Push delivery receipts</h3>
+    <span class="tag done">Done</span>
+  </div>
+  <p>
+    Sending a push is two steps, and only the first was read. <code>notify</code>
+    gets a ticket per push - "Expo accepted it" - but FCM can still drop it, and
+    that only shows in a <em>receipt</em> fetched minutes later. So a push the
+    console called sent could have been silently dropped. Now every ticket id is
+    recorded (<code>push_receipts</code>), a new <code>push-receipts</code> Edge
+    Function checks them on a pg_cron schedule, and each push is marked delivered
+    or failed; a device Expo reports as unregistered is forgotten, as on the send
+    path. Operators see the push flip live. The handler and the SQL are unit
+    tested; end to end still waits on a real Firebase project, like the rest of
+    push.
+  </p>
+</div>
+
+<div class="phase">
+  <div class="phase-head">
+    <span class="phase-no">9 DEC</span>
+    <h3>Continuous integration</h3>
+    <span class="tag done">Done</span>
+  </div>
+  <p>
+    The tests ran only when someone ran them. A GitHub Actions workflow now runs
+    both suites on every push and pull request - the schema/RLS/handler tests on
+    PGlite and the app's Jest + typecheck - on Node 24, needing no Docker and no
+    hosted database. The one known gap in the project's engineering hygiene,
+    closed.
   </p>
 </div>
 
