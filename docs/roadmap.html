@@ -270,7 +270,7 @@
   <tr><td>7</td><td>Collision / near-miss warning</td><td><span class="tag done">Done · 16 Oct</span></td></tr>
   <tr><td>8</td><td>Richer violation types</td><td><span class="tag done">Done · 16 Oct</span></td></tr>
   <tr><td>9</td><td>Geofencing + event engine</td><td><span class="tag done">Done · 16 Oct</span></td></tr>
-  <tr><td>10</td><td>PostGIS spatial queries</td><td><span class="tag done">Done · 9 Dec</span></td></tr>
+  <tr><td>10</td><td>PostGIS spatial queries</td><td><span class="tag low">Deferred — see trigger</span></td></tr>
   <tr><td>11</td><td>Per-road speed limits</td><td><span class="tag done">Done · 16 Oct</span></td></tr>
   <tr><td>12</td><td>Signal-adapter interface</td><td><span class="tag done">Done · 16 Oct</span></td></tr>
   <tr><td>13</td><td>Offline buffering</td><td><span class="tag done">Done · 16 Oct</span></td></tr>
@@ -657,21 +657,7 @@
   <div class="phase-head">
     <span class="phase-no">PHASE 10</span>
     <h3>PostGIS spatial queries</h3>
-    <span class="tag done">Done · 9 Dec</span>
-  </div>
-  <div class="callout">
-    <p>
-      <strong>Shipped 9 December, brought forward.</strong> A generated geometry
-      column on <code>vehicle_positions</code> and <code>road_segments</code>, a
-      GiST index over each, and the two hot lookups (<code>speed_limit_at</code>
-      and <code>nearby_vehicles</code>) switched to <code>ST_DWithin</code>. The
-      whole migration is guarded on PostGIS being available, so the WASM test
-      harness - which cannot load PostGIS - skips it and keeps the planar
-      functions, and their tests keep passing. The indexed path is therefore
-      verified on a Supabase branch database, not in the harness; the planar path
-      stays the behaviour contract, and this only changes how fast the same
-      answer is found. The original reasoning, kept for the record:
-    </p>
+    <span class="tag low">Deferred · 16 Oct</span>
   </div>
   <div class="callout">
     <p>
