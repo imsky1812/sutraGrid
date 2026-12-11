@@ -34,6 +34,8 @@
     "@types/node": "^26.2.0",
     "@types/react": "~19.2.2",
     "eas-cli": "^22.0.0",
+    "eslint": "^9.39.5",
+    "eslint-config-expo": "^58.0.4",
     "jest": "^29.7.0",
     "jest-environment-jsdom": "^29.7.0",
     "jest-expo": "^57.0.4",
@@ -47,6 +49,7 @@
     "web": "expo start --web",
     "test": "jest",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
     "prebuild": "expo prebuild --platform android --clean && node scripts/tune-gradle.mjs",
     "generate-assets": "node scripts/generate-assets.mjs",
     "apk": "node scripts/build-apk.mjs",
@@ -59,6 +62,8 @@
     "setupFiles": [
       "<rootDir>/jest.setup.js"
     ],
+    "comment-testTimeout": "Default is 5s. The first test in a file pays a cold jest-expo transform cost that can exceed 5s when the machine is busy (e.g. running the DB suite in parallel); 15s gives headroom without masking a genuinely hung test.",
+    "testTimeout": 15000,
     "transformIgnorePatterns": [
       "node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg|@gorhom/.*|react-native-reanimated))"
     ]

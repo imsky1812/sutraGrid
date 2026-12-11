@@ -15,7 +15,7 @@ history if ever needed.
 
 **Live**
 
-- Dashboard — https://sutra-control--l1iydflj3v.expo.app
+- Dashboard — https://sutra-control.expo.app
 - Supabase project — `ytqpjxpzhgintwpbujcy`
 - Android APK — built via EAS, see *Setup*
 
