@@ -19,6 +19,9 @@ jobs:
           # Node 24: the handler tests import .ts files directly and rely on
           # native TypeScript type-stripping (unflagged on 22.18+/24).
           node-version: '24'
+          # Restore ~/.npm between runs so npm ci skips re-downloading packages.
+          cache: npm
+          cache-dependency-path: supabase/tests/package-lock.json
       - name: Install
         working-directory: supabase/tests
         run: npm ci
@@ -29,13 +32,16 @@ jobs:
         run: npm test
 
   mobile:
-    name: app (Jest + typecheck)
+    name: app (Jest + typecheck + lint)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+          # Restore ~/.npm between runs so npm ci skips re-downloading packages.
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
       - name: Install
         working-directory: mobile
         # mobile/.npmrc sets legacy-peer-deps=true (Expo 57 react-dom peer skew),
@@ -47,3 +53,6 @@ jobs:
       - name: Typecheck
         working-directory: mobile
         run: npm run typecheck
+      - name: Lint
+        working-directory: mobile
+        run: npm run lint
