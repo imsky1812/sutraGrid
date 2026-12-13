@@ -1081,6 +1081,29 @@
   </p>
 </div>
 
+<div class="phase">
+  <div class="phase-head">
+    <span class="phase-no">13 DEC</span>
+    <h3>Deployed to production and verified</h3>
+    <span class="tag done">Done</span>
+  </div>
+  <p>
+    The hardening and the push-receipts feature were applied to the live Supabase
+    project. Migrations <code>26</code>&ndash;<code>28</code> (the INSERT/UPDATE
+    emergency guard, server-stamped <code>updated_at</code>, the ingest
+    plausibility flag, the forged-receipt fix, and locking the speed-limit helper
+    to authenticated) and the push-delivery-receipts migration <code>25</code>
+    went in additively through the management API, because the hosted migration
+    history uses different names than the repo. The three database-only Edge
+    Functions (<code>notify</code>, <code>signal-dispatch</code>,
+    <code>push-receipts</code>) were redeployed with <code>verify_jwt</code> off so
+    their own internal-secret check runs, and the shared secret was rotated to a
+    dedicated random value &mdash; no longer the anon key. Verified against the
+    live functions end to end: an unauthenticated call is refused (401) and the
+    database's real Vault-signed call is accepted (200).
+  </p>
+</div>
+
 <h2>What is deliberately not here</h2>
 <p>
   The source document is clear about the limits of the approach, and they belong
