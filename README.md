@@ -77,22 +77,52 @@ helpers (dated "last seen", label collision, delivery wording) live in
 
 ## Security model
 
-Emergency privilege is a database column an administrator sets. It is **not**
-something a driver can claim.
+Emergency privilege is a database column an administrator sets, not something a
+driver can claim — at either INSERT or UPDATE.
 
-- `vehicles.is_emergency_authorized` is protected by a `BEFORE UPDATE` trigger,
-  because Postgres has no column-level RLS on `UPDATE`. A driver attempting to
-  set it gets `P0001`. An administrator still can: the check is on
-  `current_user`, not on the `role` setting, which would have made the privilege
-  ungrantable.
+- `vehicles.is_emergency_authorized` and `vehicles.vehicle_type` are protected by
+  a `BEFORE INSERT OR UPDATE` trigger (`block_emergency_escalation`), because
+  Postgres has no column-level RLS. A client role (`authenticated`/`anon`) that
+  tries to set the flag, or to set/alter `vehicle_type` to a privileged value
+  (AMBULANCE/POLICE/FIRE), gets `P0001` — whether it inserts a new row or updates
+  an existing one. An operator still grants both through the checked
+  `set_emergency_authorization` function, which runs as the owner and records
+  who granted what. (An earlier version guarded `UPDATE` only, so the flag could
+  be self-granted at INSERT; closed in migration
+  `20261213000026_security_hardening`, with tests on both paths.)
 - `vehicle_positions` has **no emergency column at all**. Status is derived by
-  joining to `vehicles`, so a modified client has nothing to forge.
+  joining to `vehicles`, so a modified client has nothing to forge there.
+- `vehicle_positions.updated_at` is **stamped server-side** by a trigger for
+  client roles, so a phone cannot back- or post-date a fix to dodge the
+  staleness and proximity windows that read it. Buffered offline history keeps
+  its own client timestamps, separately bounded to 12 h.
 - Range checks on latitude, longitude, speed and heading are database
   constraints, not application code.
 - History and violations are written by triggers, so they cannot be skipped by a
   modified client.
 - Alerts are readable only by their addressee or as a broadcast. Only operators
   can send, and only under their own identity.
+- The database-only Edge Functions (`notify`, `signal-dispatch`,
+  `push-receipts`) require a dedicated internal secret as their Bearer and
+  **fail closed** without it — the public anon key alone cannot reach them. See
+  [SECURITY.md](SECURITY.md) for the required `SUTRA_INTERNAL_SECRET` setup.
+
+### What this does *not* claim
+
+Being honest about the boundary matters more than overstating it:
+
+- **Authenticated telemetry proves a key-holder, not the truth of a GPS fix.** A
+  phone with a valid session can still report a spoofed position. SUTRA is
+  integrity-protected in transit and defends against *implausible* data with
+  range checks (speed/lat/lng/heading); it is **not** spoof-proof, and does not
+  attest the device. Ingest plausibility checks and device attestation are
+  future work.
+- The phone is a **proxy** for the vehicle, not a vehicle sensor.
+- SUTRA is **research/advisory, not enforcement**: a flagged violation is not a
+  legal challan (that needs a VAHAN link and an approved device under the Motor
+  Vehicles Act).
+- User-facing Edge Functions require a valid Supabase JWT; **per-user
+  rate-limiting is not yet implemented** (see [SECURITY.md](SECURITY.md)).
 
 Authorize a vehicle:
 
@@ -481,8 +511,11 @@ minute by `end_stale_corridors()`, which releases any junction still held.
 ## How often a vehicle reports
 
 A phone's GPS gives about one fix a second, so 1 s is the floor - sending more
-often would repeat the same position. The database takes about 6 ms to process
-one; the limits are the GPS and the mobile network, not the server.
+often would repeat the same position. Processing one fix (the upsert plus the
+per-row safety triggers) is cheap relative to that cadence; the limits are the
+GPS and the mobile network, not the server. (The per-fix cost has not been
+formally benchmarked — an earlier "~6 ms" figure was illustrative, not
+measured.)
 
 | Vehicle | Sends |
 | --- | --- |
