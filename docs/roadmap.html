@@ -867,8 +867,9 @@
   <p>
     Normal vehicles reported every 3 s regardless of speed — at 60 km/h, 50 m
     between fixes, which blunted collision, zone and wrong-way checks. The
-    database's ~6 ms per update is not the limit; a phone's GPS, at about one
-    fix a second, is. So vehicles now send every 1 s while moving, every 3 s in
+    database's per-fix cost is not the limit (it is cheap against this cadence,
+    though not formally benchmarked); a phone's GPS, at about one fix a second,
+    is. So vehicles now send every 1 s while moving, every 3 s in
     slow traffic and every 10 s when parked (emergency vehicles always every
     second), and the GPS itself drops to one fix every 10 s after half a minute
     parked, which is where the battery saving comes from. The GPS rate changes
@@ -1015,6 +1016,94 @@
   </p>
 </div>
 
+<div class="phase">
+  <div class="phase-head">
+    <span class="phase-no">11 DEC</span>
+    <h3>Tooling pass: a linter and cached CI</h3>
+    <span class="tag done">Done</span>
+  </div>
+  <p>
+    Housekeeping once the codeable roadmap was merged, changing no app behaviour.
+    The project had no linter; it now runs ESLint through Expo's flat config
+    (<code>eslint-config-expo</code>), with a <code>lint</code> script and a lint
+    step in the mobile CI job - no errors. The CI jobs cache <code>~/.npm</code>
+    so <code>npm&nbsp;ci</code> stops re-downloading on every run, and Jest's
+    per-test timeout is given headroom so a cold transform does not fail a run
+    under load. A dead preview link in the README now points at the live
+    dashboard. Merged as pull request #1.
+  </p>
+</div>
+
+<div class="phase">
+  <div class="phase-head">
+    <span class="phase-no">13 DEC</span>
+    <h3>Security hardening from an audit</h3>
+    <span class="tag done">Done</span>
+  </div>
+  <p>
+    A read-only security audit found that the emergency-privilege guard fired on
+    <code>UPDATE</code> only, so a driver could self-grant
+    <code>is_emergency_authorized</code> or an AMBULANCE <code>vehicle_type</code>
+    at <code>INSERT</code> and open a real green corridor. Migration
+    <code>20261213000026</code> moves the guard to
+    <code>BEFORE INSERT OR UPDATE</code> and covers <code>vehicle_type</code>,
+    with tests on both paths. The live position's <code>updated_at</code> is now
+    stamped server-side for client roles, so a phone cannot back- or post-date a
+    fix past the staleness windows. The three database-only Edge Functions
+    (<code>notify</code>, <code>signal-dispatch</code>, <code>push-receipts</code>)
+    require a dedicated internal secret and fail closed without it. The README
+    and project record were corrected to match, and the honest limits stated:
+    authenticated telemetry proves a key-holder, not a true GPS fix, and SUTRA is
+    research/advisory, not legal enforcement. Setup and remaining items:
+    <code>SECURITY.md</code>.
+  </p>
+</div>
+
+<div class="phase">
+  <div class="phase-head">
+    <span class="phase-no">13 DEC</span>
+    <h3>Measured rules and an ingest plausibility check</h3>
+    <span class="tag done">Done</span>
+  </div>
+  <p>
+    From the audit's "add vs remove" guidance. A seeded evaluation harness
+    (<code>tools/evaluate.mjs</code> &rarr; <code>docs/evaluation-results.md</code>)
+    drives the real triggers over labelled drives with a GPS speed-error model:
+    speeding precision ~93%, recall ~93%, ~6% false-positive rate (the gap is
+    measurement noise near the limit, not a logic error), and a measured median
+    ingest of ~1.7&nbsp;ms per fix on an in-process WASM Postgres. Because
+    authenticated telemetry proves a key-holder and not a true GPS fix, an ingest
+    plausibility trigger now flags - never drops - any fix whose implied speed
+    from the previous fix is physically impossible. A forged-receipt nuisance was
+    closed with an applies-to check. Explicitly <em>not</em> built: an SCMS-style
+    PKI or a C-V2X/DSRC radio stack - a device-key registry plus plausibility
+    checks are the same integrity story far more cheaply.
+  </p>
+</div>
+
+<div class="phase">
+  <div class="phase-head">
+    <span class="phase-no">13 DEC</span>
+    <h3>Deployed to production and verified</h3>
+    <span class="tag done">Done</span>
+  </div>
+  <p>
+    The hardening and the push-receipts feature were applied to the live Supabase
+    project. Migrations <code>26</code>&ndash;<code>28</code> (the INSERT/UPDATE
+    emergency guard, server-stamped <code>updated_at</code>, the ingest
+    plausibility flag, the forged-receipt fix, and locking the speed-limit helper
+    to authenticated) and the push-delivery-receipts migration <code>25</code>
+    went in additively through the management API, because the hosted migration
+    history uses different names than the repo. The three database-only Edge
+    Functions (<code>notify</code>, <code>signal-dispatch</code>,
+    <code>push-receipts</code>) were redeployed with <code>verify_jwt</code> off so
+    their own internal-secret check runs, and the shared secret was rotated to a
+    dedicated random value &mdash; no longer the anon key. Verified against the
+    live functions end to end: an unauthenticated call is refused (401) and the
+    database's real Vault-signed call is accepted (200).
+  </p>
+</div>
+
 <h2>What is deliberately not here</h2>
 <p>
   The source document is clear about the limits of the approach, and they belong
@@ -1031,11 +1120,15 @@
     pretending it exists.</li>
   <li><strong>Live traffic data.</strong> Routing uses speed limits, not
     congestion. Worth stating whenever "fastest route" is shown.</li>
+  <li><strong>An SCMS-style PKI or a C-V2X / DSRC radio stack.</strong> Enormous
+    effort with no marginal credibility for a phone-as-proxy research system. A
+    device-key registry plus the ingest plausibility checks give the same
+    integrity assurance far more cheaply.</li>
 </ul>
 
 <h2>How each phase finishes</h2>
 <pre><code>cd supabase/tests &amp;&amp; npm test     # schema and RLS, Postgres in WASM
-cd mobile &amp;&amp; npm test &amp;&amp; npm run typecheck
+cd mobile &amp;&amp; npm test &amp;&amp; npm run typecheck &amp;&amp; npm run lint
 cd mobile &amp;&amp; npx expo export      # catches missing peers before an EAS queue</code></pre>
 <p>
   Then: apply the migration and rehearse the live path inside a rolled-back

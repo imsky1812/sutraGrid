@@ -11,6 +11,14 @@
 export type Deps = {
   supabaseUrl: string;
   serviceKey: string;
+  /**
+   * A dedicated internal secret the database sends as the Bearer token (NOT the
+   * anon key). Without it, anyone holding the public anon key could dispatch a
+   * QUEUED command early to a city's signal controller. The handler refuses
+   * every request whose Bearer does not match, and fails closed when it is
+   * unset. verify_jwt must be off for this function (supabase/config.toml).
+   */
+  internalSecret?: string;
   /** The city's endpoint. Unset means nothing is sent. */
   adapterUrl: string | undefined;
   /** Shared with the city, to sign every request. */
@@ -47,6 +55,19 @@ function json(body: unknown, status: number): Response {
     status,
     headers: { 'Content-Type': 'application/json' },
   });
+}
+
+/** Length-aware constant-time comparison, so a wrong secret leaks no timing. */
+export function secretsMatch(a: string, b: string): boolean {
+  if (a.length === 0 || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** The Bearer token on the request, or '' if there is none. */
+export function bearerOf(req: Request): string {
+  return (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
 }
 
 const hex = (bytes: ArrayBuffer) =>
@@ -103,6 +124,15 @@ const record = (deps: Deps, id: number, status: string, response: unknown) =>
   rpc(deps, 'record_signal_response', { p_command_id: id, p_status: status, p_response: response });
 
 export async function handler(req: Request, deps: Deps): Promise<Response> {
+  // Fail closed: no secret configured means the endpoint stays shut.
+  if (!deps.internalSecret) {
+    console.error('[signal-dispatch] refusing: SUTRA_INTERNAL_SECRET is not set.');
+    return json({ error: 'Not configured.' }, 503);
+  }
+  if (!secretsMatch(bearerOf(req), deps.internalSecret)) {
+    return json({ error: 'Unauthorized.' }, 401);
+  }
+
   let body: { command_id?: unknown };
   try {
     body = await req.json();

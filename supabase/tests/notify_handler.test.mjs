@@ -16,6 +16,7 @@ import {
 } from '../functions/notify/handler.ts';
 
 const NOW = Date.parse('2026-10-15T12:00:00Z');
+const SECRET = 'test-internal-secret';
 const tok = (n) => `ExponentPushToken[device${String(n).padStart(12, '0')}]`;
 
 const claimed = (overrides = {}) => ({
@@ -28,8 +29,12 @@ const claimed = (overrides = {}) => ({
   ...overrides,
 });
 
-const post = (body) =>
-  new Request('http://localhost/notify', { method: 'POST', body: JSON.stringify(body) });
+const post = (body, secret = SECRET) =>
+  new Request('http://localhost/notify', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${secret}` },
+    body: JSON.stringify(body),
+  });
 
 const ok = (payload) => new Response(JSON.stringify(payload), { status: 200 });
 
@@ -63,12 +68,38 @@ function fake({ claim = [claimed()], push = null } = {}) {
       supabaseUrl: 'https://db.example.com',
       serviceKey: 'service-key',
       pushUrl: 'https://push.example.com/send',
+      internalSecret: SECRET,
       fetchImpl,
       sleep: async () => {},
       now: () => NOW,
     },
   };
 }
+
+// The endpoint is reachable with the public anon key (verify_jwt is off so the
+// database can call it), so a dedicated internal secret is the real gate.
+test('refuses a request with no bearer, before claiming anything', async () => {
+  const { deps, calls } = fake();
+  const res = await handler(post({ alert_id: 42 }, ''), deps);
+  assert.equal(res.status, 401);
+  assert.equal(calls.claim.length, 0);
+});
+
+test('refuses a request with the wrong secret', async () => {
+  const { deps, calls } = fake();
+  const res = await handler(post({ alert_id: 42 }, 'not-the-secret'), deps);
+  assert.equal(res.status, 401);
+  assert.equal(calls.claim.length, 0);
+});
+
+// With no secret configured it must fail closed, not fall back to open.
+test('fails closed when no internal secret is configured', async () => {
+  const { deps, calls } = fake();
+  delete deps.internalSecret;
+  const res = await handler(post({ alert_id: 42 }), deps);
+  assert.equal(res.status, 503);
+  assert.equal(calls.claim.length, 0);
+});
 
 test('rejects a body without a usable alert id', async () => {
   for (const body of [{}, { alert_id: 'x' }, { alert_id: -1 }, { alert_id: 1.5 }]) {
@@ -81,7 +112,11 @@ test('rejects a body without a usable alert id', async () => {
 
 test('rejects malformed JSON without throwing', async () => {
   const { deps } = fake();
-  const req = new Request('http://localhost/notify', { method: 'POST', body: '{nope' });
+  const req = new Request('http://localhost/notify', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${SECRET}` },
+    body: '{nope',
+  });
   assert.equal((await handler(req, deps)).status, 400);
 });
 
