@@ -1059,6 +1059,28 @@
   </p>
 </div>
 
+<div class="phase">
+  <div class="phase-head">
+    <span class="phase-no">13 DEC</span>
+    <h3>Measured rules and an ingest plausibility check</h3>
+    <span class="tag done">Done</span>
+  </div>
+  <p>
+    From the audit's "add vs remove" guidance. A seeded evaluation harness
+    (<code>tools/evaluate.mjs</code> &rarr; <code>docs/evaluation-results.md</code>)
+    drives the real triggers over labelled drives with a GPS speed-error model:
+    speeding precision ~93%, recall ~93%, ~6% false-positive rate (the gap is
+    measurement noise near the limit, not a logic error), and a measured median
+    ingest of ~1.7&nbsp;ms per fix on an in-process WASM Postgres. Because
+    authenticated telemetry proves a key-holder and not a true GPS fix, an ingest
+    plausibility trigger now flags - never drops - any fix whose implied speed
+    from the previous fix is physically impossible. A forged-receipt nuisance was
+    closed with an applies-to check. Explicitly <em>not</em> built: an SCMS-style
+    PKI or a C-V2X/DSRC radio stack - a device-key registry plus plausibility
+    checks are the same integrity story far more cheaply.
+  </p>
+</div>
+
 <h2>What is deliberately not here</h2>
 <p>
   The source document is clear about the limits of the approach, and they belong
@@ -1075,6 +1097,10 @@
     pretending it exists.</li>
   <li><strong>Live traffic data.</strong> Routing uses speed limits, not
     congestion. Worth stating whenever "fastest route" is shown.</li>
+  <li><strong>An SCMS-style PKI or a C-V2X / DSRC radio stack.</strong> Enormous
+    effort with no marginal credibility for a phone-as-proxy research system. A
+    device-key registry plus the ingest plausibility checks give the same
+    integrity assurance far more cheaply.</li>
 </ul>
 
 <h2>How each phase finishes</h2>

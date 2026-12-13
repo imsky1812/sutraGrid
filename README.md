@@ -106,16 +106,23 @@ driver can claim — at either INSERT or UPDATE.
   `push-receipts`) require a dedicated internal secret as their Bearer and
   **fail closed** without it — the public anon key alone cannot reach them. See
   [SECURITY.md](SECURITY.md) for the required `SUTRA_INTERNAL_SECRET` setup.
+- A phone cannot teleport past the proximity windows: a trigger flags any fix
+  whose implied speed from the previous fix is physically impossible
+  (`vehicle_positions.implausible`). It flags rather than drops, so one bad
+  frame never blocks tracking — the cheap, credible answer to "signing proves a
+  key-holder, not a true GPS fix." Detection is measured, not asserted (below).
+- A driver can only acknowledge an alert that is a broadcast or addressed to
+  their vehicle, not any alert against a vehicle they happen to own.
 
 ### What this does *not* claim
 
 Being honest about the boundary matters more than overstating it:
 
 - **Authenticated telemetry proves a key-holder, not the truth of a GPS fix.** A
-  phone with a valid session can still report a spoofed position. SUTRA is
-  integrity-protected in transit and defends against *implausible* data with
-  range checks (speed/lat/lng/heading); it is **not** spoof-proof, and does not
-  attest the device. Ingest plausibility checks and device attestation are
+  phone with a valid session can still report a spoofed position. SUTRA defends
+  against *out-of-range* data with range checks (speed/lat/lng/heading) and
+  flags *physically impossible* jumps (the plausibility trigger above), but it
+  is **not** spoof-proof and does not attest the device. Device attestation is
   future work.
 - The phone is a **proxy** for the vehicle, not a vehicle sensor.
 - SUTRA is **research/advisory, not enforcement**: a flagged violation is not a
@@ -513,9 +520,11 @@ minute by `end_stale_corridors()`, which releases any junction still held.
 A phone's GPS gives about one fix a second, so 1 s is the floor - sending more
 often would repeat the same position. Processing one fix (the upsert plus the
 per-row safety triggers) is cheap relative to that cadence; the limits are the
-GPS and the mobile network, not the server. (The per-fix cost has not been
-formally benchmarked — an earlier "~6 ms" figure was illustrative, not
-measured.)
+GPS and the mobile network, not the server. The in-process evaluation harness
+([`docs/evaluation-results.md`](docs/evaluation-results.md), run with
+`node tools/evaluate.mjs`) measures a median of ~1.7 ms per upsert through the
+full trigger cascade - on a WASM Postgres, so indicative rather than a
+production benchmark.
 
 | Vehicle | Sends |
 | --- | --- |

@@ -22,6 +22,22 @@ Functions require.
   the public API.
 - **Database-only Edge Functions require an internal secret** (see below) and fail
   closed without it.
+- **Ingest plausibility (impossible-jump detection).** A `BEFORE INSERT OR UPDATE`
+  trigger flags any client fix whose implied speed from the vehicle's previous
+  fix exceeds a road-vehicle ceiling (540 km/h) as `implausible`
+  (`vehicle_positions.implausible`, migration `20261213000027`). It *flags*, not
+  rejects, keeping the rule that one bad frame never blocks tracking. Combined
+  with the server-owned timestamp (monotonicity) this is the cheap, credible
+  defence against the fact that authenticated telemetry proves a key-holder, not
+  a true GPS fix.
+- **Receipts must apply.** `alert_receipts` inserts now require the alert to be a
+  broadcast or addressed to the acknowledging vehicle, not just owned by the
+  caller (audit finding E2, migration `20261213000027`).
+- **`start_corridor` authorization.** A green corridor opens only for a vehicle
+  the caller owns *and* whose operator-granted `is_emergency_authorized` flag is
+  set. It does **not** key off `vehicle_type` — the flag is the whole gate — so
+  closing the INSERT self-authorization hole (M1) is what protects the corridor;
+  `vehicle_type` affects the radar/priority display and signal dispatch only.
 
 ## Required setup: the internal Edge Function secret
 
@@ -54,14 +70,37 @@ originally left these endpoints reachable with the public anon key.
 
 - **Authenticated telemetry proves a key-holder, not the truth of a GPS fix.** A
   phone with a valid session can still report a spoofed position. SUTRA is
-  integrity-protected in transit and rejects *implausible* values with database
-  range checks; it is not spoof-proof and does not attest the device.
+  integrity-protected in transit, rejects *out-of-range* values with database
+  constraints, and now flags *physically impossible* jumps (above); it is not
+  spoof-proof and does not attest the device.
 - The phone is a **proxy** for the vehicle, not a vehicle sensor.
 - SUTRA is **research / advisory, not enforcement.** A flagged violation is not a
   legal challan — that needs a VAHAN registration link and an approved device
   under the Motor Vehicles Act (§136). Position SUTRA accordingly.
-- Performance figures are **not benchmarked.** Any "per-fix" cost cited in the
-  docs is illustrative until measured.
+
+## Measured, not asserted
+
+`node tools/evaluate.mjs` drives the real triggers over seeded, labelled drives
+and writes [`docs/evaluation-results.md`](docs/evaluation-results.md). Current run:
+
+- **Speeding** (limit 50 km/h, 2000 samples, Gaussian GPS speed error σ = 3 km/h):
+  precision ~93%, recall ~93%, false-positive rate ~6%. The gap from 100% is the
+  cost of measurement noise near the threshold, not a logic error — a hysteresis
+  band or N-of-M confirmation would lower the false-positive rate.
+- **Impossible-jump plausibility** (1000 balanced samples): 100% — the teleport
+  and normal-move distributions are cleanly separated by the 540 km/h ceiling.
+- **Ingest latency**, one client upsert through the full trigger cascade: median
+  ~1.7 ms (in-process WASM Postgres; indicative, not a production benchmark).
+
+This is a simulation with a stated noise model, not field drives — we have no
+labelled real-world data. It is still a far stronger claim than "the rules exist."
+
+## Deliberately NOT built (scope discipline)
+
+- **No SCMS-style PKI and no C-V2X / DSRC radio stack.** For a cooperative,
+  phone-as-proxy research system these are enormous effort for no marginal
+  credibility. A device-key registry (below) plus the plausibility checks above
+  tell the same integrity story far more cheaply.
 
 ## Remaining / future work
 
@@ -70,16 +109,16 @@ originally left these endpoints reachable with the public anon key.
   Supabase JWT reaches them, but they do not yet identify the user and throttle
   per user, nor cache upstream (OSRM/Nominatim/Google Places) results. A script
   holding the publishable key could still burn quota.
-- **Ingest plausibility checks** (speed-vs-distance, timestamp monotonicity,
-  impossible-jump rejection) as the credible defence against spoofing.
 - **Device attestation** (Play Integrity / App Attest) and a device-key registry
   with revocation — the proper answer to key extraction; future scope.
 - **Radar reference privacy:** `nearby_vehicles` returns a stable
   `md5(vehicle || caller)` reference per pair; a daily salted reference would stop
   a driver from following one stranger over time.
-- **Forged self-receipts:** a driver can insert `alert_receipts` for their own
-  vehicle against alerts not addressed to it (a data-integrity nuisance, not a
-  cross-vehicle breach). Add an `exists` check that the alert applies.
+- **Hosted auth settings** (email confirmation, leaked-password protection, OTP
+  expiry) and **every regulatory specific** cited in the research notes
+  (AIS-140, DPDP, AIS-230) are **unverified** — they came from search snippets.
+  Verify hosted auth in the Supabase dashboard, and each regulation against its
+  primary document, before a paper cites them.
 
 ## Reporting
 
