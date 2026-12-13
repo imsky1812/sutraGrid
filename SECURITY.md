@@ -114,11 +114,20 @@ labelled real-world data. It is still a far stronger claim than "the rules exist
 - **Radar reference privacy:** `nearby_vehicles` returns a stable
   `md5(vehicle || caller)` reference per pair; a daily salted reference would stop
   a driver from following one stranger over time.
-- **Hosted auth settings** (email confirmation, leaked-password protection, OTP
-  expiry) and **every regulatory specific** cited in the research notes
-  (AIS-140, DPDP, AIS-230) are **unverified** — they came from search snippets.
-  Verify hosted auth in the Supabase dashboard, and each regulation against its
-  primary document, before a paper cites them.
+- **Leaked-password protection is OFF** (verified 2026-12-13 via the Supabase
+  security advisor). Enable it in the dashboard: Authentication → Password
+  security → the HaveIBeenPwned check. It is the only hosted-auth gap the
+  advisor flags — email confirmation and OTP expiry are not flagged.
+- **Every regulatory specific** cited in the research notes (AIS-140, DPDP,
+  AIS-230) is **unverified** — it came from search snippets. Verify each against
+  its primary document before a paper cites it; the advisor cannot check these.
+- **Advisor note (expected, not defects):** the 11 `authenticated`-callable
+  `SECURITY DEFINER` RPC functions are the app's intended API and each
+  self-authorizes (ownership or `is_operator()`); the four RLS-enabled tables
+  with no policy (`conflict_warnings`, `operator_invites`, `wrong_way_streaks`,
+  `zone_presence`) are internal, written by triggers and read via definer paths,
+  so no client policy is wanted. `speed_limit_kmh()`'s `anon` EXECUTE was
+  revoked (migration `20261213000028`).
 
 ## Reporting
 
