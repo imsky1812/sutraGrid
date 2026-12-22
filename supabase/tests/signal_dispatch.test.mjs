@@ -11,6 +11,8 @@ import { handler, payloadFor, signPayload } from '../functions/signal-dispatch/h
 import { createAdapter, verify, decide } from '../../tools/mock-signal-adapter.mjs';
 
 const SECRET = 'shared-with-the-city';
+// Distinct from the city HMAC secret above: this one gates the DB -> function call.
+const INTERNAL_SECRET = 'test-internal-secret';
 
 const COMMAND = {
   id: 42,
@@ -40,6 +42,7 @@ function deps({ claim = [COMMAND], adapterUrl = ADAPTER_URL, adapterSecret = SEC
     deps: {
       supabaseUrl: 'https://db.example.com',
       serviceKey: 'service-key',
+      internalSecret: INTERNAL_SECRET,
       adapterUrl,
       adapterSecret,
       maxHoldSeconds: 120,
@@ -55,7 +58,12 @@ function deps({ claim = [COMMAND], adapterUrl = ADAPTER_URL, adapterSecret = SEC
   };
 }
 
-const post = (body) => new Request('http://localhost/signal-dispatch', { method: 'POST', body: JSON.stringify(body) });
+const post = (body, secret = INTERNAL_SECRET) =>
+  new Request('http://localhost/signal-dispatch', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${secret}` },
+    body: JSON.stringify(body),
+  });
 
 describe('end to end with the reference adapter', () => {
   test('a pre-emption is signed, accepted, and the answer recorded', async () => {
@@ -110,6 +118,28 @@ describe('when things go wrong', () => {
     for (const b of [{}, { command_id: 'x' }, { command_id: -3 }]) {
       assert.equal((await handler(post(b), deps().deps)).status, 400);
     }
+  });
+
+  // Anyone could hold the public anon key, so the internal secret is the gate
+  // that stops a stranger dispatching a queued command early to a controller.
+  test('a request with no bearer is refused before claiming', async () => {
+    const { deps: d, recorded } = deps();
+    const res = await handler(post({ command_id: 42 }, ''), d);
+    assert.equal(res.status, 401);
+    assert.deepEqual(recorded, []);
+  });
+
+  test('a request with the wrong secret is refused', async () => {
+    const { deps: d, recorded } = deps();
+    const res = await handler(post({ command_id: 42 }, 'nope'), d);
+    assert.equal(res.status, 401);
+    assert.deepEqual(recorded, []);
+  });
+
+  test('fails closed when no internal secret is configured', async () => {
+    const { deps: d } = deps();
+    delete d.internalSecret;
+    assert.equal((await handler(post({ command_id: 42 }), d)).status, 503);
   });
 });
 
