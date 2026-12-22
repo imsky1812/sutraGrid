@@ -25,7 +25,12 @@ const REJOIN_BASE_MS = 2_000;
 const REJOIN_MAX_MS = 30_000;
 const HISTORY_DAYS = 7;
 
-const supabase = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+// ?demo runs this same console on a made-up fleet held in the page (demo.js).
+// The real client is never created then, so no session or data can be reached.
+const DEMO = new URLSearchParams(window.location.search).has('demo');
+const supabase = DEMO
+  ? (await import('./demo.js')).startDemo()
+  : createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
 
 const TYPE_GLYPH = { NORMAL: '\u{1F697}', AMBULANCE: '\u{1F691}', POLICE: '\u{1F693}', FIRE: '\u{1F692}' };
 
@@ -122,6 +127,7 @@ async function enterConsole() {
   $('events-label').textContent = state.isOperator ? 'Fleet events' : 'My events';
   $('open-vehicles').hidden = !state.isOperator;
   $('open-zones').hidden = !state.isOperator;
+  $('demo-note').hidden = !DEMO;
   await startConsole();
 }
 
@@ -264,6 +270,8 @@ supabase.auth.onAuthStateChange(async (event, session) => {
 });
 
 $('sign-out').addEventListener('click', async () => {
+  // Leaving the demo must not touch a real session kept in this browser.
+  if (DEMO) return window.location.assign(window.location.pathname);
   await supabase.auth.signOut();
   location.reload();
 });
@@ -432,7 +440,25 @@ function visibleFleet() {
   return rows;
 }
 
+// The list is rebuilt on every position. Rebuilding between press and release
+// removes the pressed row and the browser then drops the click, so wait.
+let listHeld = false;
+$('vehicle-list').addEventListener('pointerdown', () => {
+  listHeld = true;
+});
+['pointerup', 'pointercancel'].forEach((type) =>
+  window.addEventListener(type, () => {
+    if (!listHeld) return;
+    // After the click that follows this event.
+    setTimeout(() => {
+      listHeld = false;
+      renderFleet();
+    });
+  }),
+);
+
 function renderFleet() {
+  if (listHeld) return;
   const list = $('vehicle-list');
   clear(list);
 
@@ -2402,6 +2428,7 @@ async function startConsole() {
   }
 
   await reconcile();
+  if (DEMO) $('fit-all').click(); // open on the whole fleet, not its first vehicle
   loadCorridors();
   loadZones();
   loadRecentEvents();
