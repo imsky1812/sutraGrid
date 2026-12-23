@@ -3,15 +3,24 @@ import { Stack } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SessionProvider } from '../src/session';
+import { ThemeProvider } from '../src/themeContext';
 import { missingConfig } from '../src/config';
 import { clearLastCrash, CrashReport, installCrashHandler, readLastCrash } from '../src/crashlog';
 import { ErrorBoundary } from '../src/ErrorBoundary';
-import { color, radius, space, type } from '../src/theme';
+import { color, radius, space, type } from '../src/legacyTheme';
 
 // Armed at module scope so it covers failures during the first render.
 installCrashHandler();
 
 export default function RootLayout() {
+  return (
+    <ThemeProvider>
+      <App />
+    </ThemeProvider>
+  );
+}
+
+function App() {
   const [crash, setCrash] = useState<CrashReport | null>(null);
 
   useEffect(() => {

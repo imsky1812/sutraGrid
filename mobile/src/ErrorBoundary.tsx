@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { recordCrash } from './crashlog';
-import { color, radius, space, type } from './theme';
+import { color, radius, space, type } from './legacyTheme';
 
 type Props = { children: React.ReactNode };
 type State = { error: Error | null };

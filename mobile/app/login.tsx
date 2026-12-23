@@ -10,8 +10,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { supabase } from '../src/supabase';
-import { Badge, Field, Label, PillButton } from '../src/ui';
-import { color, space, type } from '../src/theme';
+import { Badge, Field, Label, PillButton } from '../src/legacyUi';
+import { color, space, type } from '../src/legacyTheme';
 import { EMAIL_CONFIRMED_URL } from '../src/config';
 
 export default function Login() {

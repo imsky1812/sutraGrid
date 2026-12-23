@@ -1,3 +1,5 @@
+import type { Theme } from './theme';
+
 /**
  * Map tiles.
  *
@@ -16,3 +18,9 @@ export const ROUTE_WIDTH = 5;
 
 /** Attribution is required by the ODbL licence covering OpenStreetMap data. */
 export const MAP_ATTRIBUTION = '© OpenStreetMap contributors';
+
+/** One map for each theme, the same two the console uses. */
+export const MAP_STYLE: Record<Theme['name'], string> = {
+  day: 'https://tiles.openfreemap.org/styles/positron',
+  night: 'https://tiles.openfreemap.org/styles/fiord',
+};

@@ -13,8 +13,8 @@ import {
   Trip,
   Violation,
 } from '../src/history';
-import { Badge, Card, Label } from '../src/ui';
-import { color, space, type } from '../src/theme';
+import { Badge, Card, Label } from '../src/legacyUi';
+import { color, space, type } from '../src/legacyTheme';
 
 /**
  * A driver's own last week: trips and the rules broken on them.

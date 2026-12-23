@@ -2,177 +2,202 @@ import React from 'react';
 import {
   ActivityIndicator,
   Pressable,
-  StyleSheet,
+  StyleProp,
   Text,
   TextInput,
   TextInputProps,
+  TextProps,
   View,
   ViewStyle,
 } from 'react-native';
-import { color, radius, shadow, space, type } from './theme';
+import { Icon, type IconName } from './icons';
+import { radius, space, text, type Theme } from './theme';
+import { makeStyles, useTheme } from './themeContext';
 
-/** Raised dark surface. Elevation is carried by lightness, not shadow. */
-export function Card({
-  children,
+/** Text in the app's typeface. Every word on screen goes through this. */
+export function Txt({
+  kind = 'body',
+  tone = 'ink',
   style,
-  onPress,
-}: {
-  children: React.ReactNode;
-  style?: ViewStyle;
-  onPress?: () => void;
-}) {
-  if (!onPress) return <View style={[styles.card, style]}>{children}</View>;
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.card, style, pressed && styles.cardPressed]}
-    >
-      {children}
-    </Pressable>
-  );
+  ...rest
+}: TextProps & { kind?: keyof typeof text; tone?: Exclude<keyof Theme, 'name'> }) {
+  const { theme } = useTheme();
+  return <Text {...rest} style={[text[kind], { color: theme[tone] }, style]} />;
 }
 
-type PillProps = {
-  label: string;
-  onPress?: () => void;
-  variant?: 'accent' | 'surface' | 'danger';
-  disabled?: boolean;
-  busy?: boolean;
-  /** Leading glyph, as the reference sets on its primary call to action. */
-  glyph?: string;
-};
-
-export function PillButton({
+export function Button({
   label,
   onPress,
-  variant = 'accent',
-  disabled,
-  busy,
-  glyph,
-}: PillProps) {
-  const onLime = variant === 'accent';
-  const fg = onLime ? color.onAccent : color.ink;
+  kind = 'main',
+  size = 'normal',
+  icon,
+  busy = false,
+  disabled = false,
+  style,
+}: {
+  label: string;
+  onPress: () => void;
+  /** main: the way forward. plain: anything else. corridor: opens a corridor. */
+  kind?: 'main' | 'plain' | 'corridor';
+  size?: 'normal' | 'large';
+  icon?: IconName;
+  busy?: boolean;
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const styles = useStyles();
+  const { theme } = useTheme();
+  const color = { main: theme.onBlue, plain: theme.blue, corridor: theme.onGreen }[kind];
+  const off = busy || disabled;
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled || !!busy }}
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: off, busy }}
+      disabled={off}
       onPress={onPress}
-      disabled={disabled || busy}
       style={({ pressed }) => [
-        styles.pill,
-        onLime && styles.pillAccent,
-        variant === 'surface' && styles.pillSurface,
-        variant === 'danger' && styles.pillDanger,
-        (disabled || busy) && styles.pillDisabled,
-        pressed && styles.pillPressed,
+        styles.button,
+        styles[kind],
+        size === 'large' && styles.large,
+        off && styles.off,
+        pressed && styles.pressed,
+        style,
       ]}
     >
       {busy ? (
-        <ActivityIndicator color={fg} />
+        <ActivityIndicator color={color} />
       ) : (
-        <View style={styles.pillRow}>
-          {glyph ? <Text style={[styles.pillGlyph, { color: fg }]}>{glyph}</Text> : null}
-          <Text style={[type.button, { color: fg }]} numberOfLines={1}>
+        <>
+          {icon ? <Icon name={icon} size={size === 'large' ? 26 : 21} color={color} /> : null}
+          <Text
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.4}
+            style={[size === 'large' ? text.heading : text.strong, styles.buttonText, { color }]}
+          >
             {label}
           </Text>
-        </View>
+        </>
       )}
     </Pressable>
   );
 }
 
-/** Small lime circle with a dark glyph — the reference's card affordance. */
-export function AccentAction({
-  glyph = '↗',
+/** An icon that can be pressed. The label is what a screen reader says. */
+export function IconButton({
+  name,
   label,
   onPress,
+  style,
 }: {
-  glyph?: string;
+  name: IconName;
   label: string;
-  onPress?: () => void;
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useStyles();
+  const { theme } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.accentAction, pressed && { opacity: 0.85 }]}
+      style={({ pressed }) => [styles.iconButton, pressed && styles.pressed, style]}
     >
-      <Text style={styles.accentActionGlyph}>{glyph}</Text>
+      <Icon name={name} color={theme.blue} />
     </Pressable>
   );
 }
 
-/** Dark pill with a lime dot and an uppercase label. */
-export function Badge({ label, live }: { label: string; live?: boolean }) {
+/** Words that can be pressed, where a button would shout. */
+export function Link({ label, onPress }: { label: string; onPress: () => void }) {
+  const styles = useStyles();
   return (
-    <View style={styles.badge}>
-      {live ? <View style={styles.badgeDot} /> : null}
-      <Text style={styles.badgeText}>{label.toUpperCase()}</Text>
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+    >
+      <Txt kind="strong" tone="blue">
+        {label}
+      </Txt>
+    </Pressable>
+  );
+}
+
+/** The number plate: how a vehicle is named everywhere, here and in the console. */
+export function Plate({ children, size = 17 }: { children: string; size?: number }) {
+  const styles = useStyles();
+  return (
+    <View style={[styles.plate, { borderWidth: size > 20 ? 2 : 1.5 }]}>
+      <Text
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.3}
+        style={[text.heading, styles.plateText, { fontSize: size, lineHeight: size * 1.25 }]}
+      >
+        {children}
+      </Text>
     </View>
   );
 }
 
-/** Rounded selector; selected state fills lime. */
-export function Chip({
-  glyph,
-  label,
-  selected,
-  disabled,
-  onPress,
-}: {
-  glyph?: string;
-  label: string;
-  selected?: boolean;
-  disabled?: boolean;
-  onPress?: () => void;
-}) {
+export function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={[useStyles().card, style]}>{children}</View>;
+}
+
+export function Field({ label, style, ...props }: TextInputProps & { label: string }) {
+  const styles = useStyles();
+  const { theme } = useTheme();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: !!selected, disabled: !!disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={[styles.chip, selected && styles.chipSelected, disabled && styles.chipDisabled]}
-    >
-      {glyph ? <Text style={styles.chipGlyph}>{glyph}</Text> : null}
-      <Text
-        style={[styles.chipLabel, selected && { color: color.onAccent }]}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
-    </Pressable>
+    <TextInput
+      accessibilityLabel={label}
+      placeholderTextColor={theme.muted}
+      selectionColor={theme.blueFill}
+      maxFontSizeMultiplier={1.6}
+      {...props}
+      style={[text.body, styles.field, style]}
+    />
   );
 }
 
-/** Floating dark bar with circular items; the active one fills lime. */
-export function NavBar({
+type TabItem<K extends string> = {
+  key: K;
+  label: string;
+  icon: IconName;
+  /** Said by a screen reader when the visible word is too short on its own. */
+  name?: string;
+};
+
+export function Tabs<K extends string>({
   items,
-  activeKey,
-  onSelect,
+  value,
+  onChange,
 }: {
-  items: { key: string; glyph: string; label: string }[];
-  activeKey: string;
-  onSelect: (key: string) => void;
+  items: TabItem<K>[];
+  value: K;
+  onChange: (key: K) => void;
 }) {
+  const styles = useStyles();
+  const { theme } = useTheme();
   return (
-    <View style={styles.nav}>
+    <View style={styles.tabs} accessibilityRole="tablist">
       {items.map((item) => {
-        const active = item.key === activeKey;
+        const open = item.key === value;
+        const tone = open ? 'blue' : 'muted';
         return (
           <Pressable
             key={item.key}
             accessibilityRole="tab"
-            accessibilityLabel={item.label}
-            accessibilityState={{ selected: active }}
-            onPress={() => onSelect(item.key)}
-            style={[styles.navItem, active && styles.navItemActive]}
+            accessibilityLabel={item.name ?? item.label}
+            accessibilityState={{ selected: open }}
+            onPress={() => onChange(item.key)}
+            style={[styles.tab, open && styles.tabOpen]}
           >
-            <Text style={[styles.navGlyph, active && { color: color.onAccent }]}>
-              {item.glyph}
-            </Text>
+            <Icon name={item.icon} color={theme[tone]} />
+            <Txt kind="small" tone={tone} numberOfLines={1} maxFontSizeMultiplier={1.2} style={styles.tabText}>
+              {item.label}
+            </Txt>
           </Pressable>
         );
       })}
@@ -180,117 +205,149 @@ export function NavBar({
   );
 }
 
-export function Field(props: TextInputProps) {
+/** One of a few, all visible. */
+export function Choice<K extends string>({
+  items,
+  value,
+  onChange,
+}: {
+  items: { key: K; label: string }[];
+  value: K;
+  onChange: (key: K) => void;
+}) {
+  const styles = useStyles();
   return (
-    <TextInput
-      placeholderTextColor={color.faint}
-      {...props}
-      style={[styles.field, props.style]}
-    />
+    <View style={styles.choice} accessibilityRole="radiogroup">
+      {items.map((item) => {
+        const chosen = item.key === value;
+        return (
+          <Pressable
+            key={item.key}
+            accessibilityRole="radio"
+            accessibilityLabel={item.label}
+            accessibilityState={{ checked: chosen }}
+            onPress={() => onChange(item.key)}
+            style={[styles.choiceItem, chosen && styles.choiceItemOn]}
+          >
+            <Txt kind="strong" tone={chosen ? 'onBlue' : 'ink'} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+              {item.label}
+            </Txt>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
-export function Label({ children }: { children: React.ReactNode }) {
-  return <Text style={type.caption}>{String(children).toUpperCase()}</Text>;
+/** An answer to something the driver did, or something that went wrong. */
+export function Notice({ text: words, tone }: { text: string; tone: 'warning' | 'plain' }) {
+  const styles = useStyles();
+  const { theme } = useTheme();
+  const warning = tone === 'warning';
+  return (
+    <View
+      accessible
+      accessibilityLabel={words}
+      accessibilityLiveRegion="polite"
+      style={[styles.notice, warning && styles.noticeWarning]}
+    >
+      <Icon name={warning ? 'warning' : 'check'} size={21} color={warning ? theme.amber : theme.muted} />
+      <Txt kind="small" tone={warning ? 'amber' : 'ink'} style={styles.noticeText}>
+        {words}
+      </Txt>
+    </View>
+  );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: color.surface,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: color.line,
-    padding: space.lg,
-    ...shadow.card,
-  },
-  cardPressed: { backgroundColor: color.surfaceHigh },
-
-  pill: {
-    borderRadius: radius.pill,
-    paddingVertical: 16,
-    paddingHorizontal: space.xl,
+const useStyles = makeStyles((t) => ({
+  button: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 54,
-  },
-  pillRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  pillGlyph: { fontSize: 15 },
-  pillAccent: { backgroundColor: color.accent },
-  pillSurface: { backgroundColor: color.surfaceHigh, borderWidth: 1, borderColor: color.line },
-  pillDanger: { backgroundColor: color.danger },
-  pillDisabled: { opacity: 0.45 },
-  pillPressed: { opacity: 0.85 },
-
-  accentAction: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.pill,
-    backgroundColor: color.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  accentActionGlyph: { color: color.onAccent, fontSize: 17, fontWeight: '700' },
-
-  badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    backgroundColor: color.canvas,
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderWidth: 1,
-    borderColor: color.line,
-  },
-  badgeDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: color.accent },
-  badgeText: { color: color.ink, fontSize: 9.5, fontWeight: '700', letterSpacing: 1 },
-
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: color.surfaceHigh,
-    borderRadius: radius.chip,
-    borderWidth: 1,
-    borderColor: color.line,
-    paddingVertical: 9,
-    paddingHorizontal: 14,
-  },
-  chipSelected: { backgroundColor: color.accent, borderColor: color.accent },
-  chipDisabled: { opacity: 0.45 },
-  chipGlyph: { fontSize: 13 },
-  chipLabel: { fontSize: 12, fontWeight: '700', color: color.muted },
-
-  nav: {
-    flexDirection: 'row',
-    alignSelf: 'center',
     gap: space.sm,
-    backgroundColor: color.surface,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: color.line,
-    padding: 7,
-    ...shadow.float,
+    minHeight: 52,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.control,
+    borderWidth: 1.5,
   },
-  navItem: {
-    width: 46,
-    height: 46,
-    borderRadius: radius.pill,
+  large: { minHeight: 68, borderRadius: radius.card },
+  main: { backgroundColor: t.blueFill, borderColor: t.blueFill },
+  plain: { backgroundColor: t.panel, borderColor: t.lineStrong },
+  corridor: { backgroundColor: t.greenFill, borderColor: t.greenFill },
+  off: { opacity: 0.55 },
+  pressed: { opacity: 0.75 },
+  buttonText: { flexShrink: 1, textAlign: 'center' },
+
+  iconButton: {
+    width: 52,
+    height: 52,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: radius.control,
+    borderWidth: 1,
+    borderColor: t.lineStrong,
+    backgroundColor: t.panel,
   },
-  navItemActive: { backgroundColor: color.accent },
-  navGlyph: { fontSize: 17, color: color.muted },
+  link: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' },
+
+  plate: {
+    alignSelf: 'flex-start',
+    backgroundColor: t.plate,
+    borderColor: t.plateEdge,
+    borderRadius: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    maxWidth: '100%',
+  },
+  plateText: { color: t.plateInk, letterSpacing: 0.5 },
+
+  card: { backgroundColor: t.panel, borderRadius: radius.card, padding: space.lg, gap: space.md },
 
   field: {
-    backgroundColor: color.surface,
-    borderRadius: radius.input,
+    minHeight: 52,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderWidth: 1,
-    borderColor: color.line,
-    paddingHorizontal: space.lg,
-    paddingVertical: 15,
-    fontSize: 15,
-    color: color.ink,
+    borderColor: t.lineStrong,
+    borderRadius: radius.control,
+    backgroundColor: t.panel,
+    color: t.ink,
   },
-});
+
+  tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: t.line },
+  tab: {
+    flex: 1,
+    minHeight: 58,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    borderBottomWidth: 3,
+    borderBottomColor: 'transparent',
+  },
+  tabOpen: { borderBottomColor: t.blueFill },
+  tabText: { fontWeight: '600' },
+
+  choice: { flexDirection: 'row', gap: space.sm },
+  choiceItem: {
+    flex: 1,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.sm,
+    borderRadius: radius.control,
+    borderWidth: 1,
+    borderColor: t.lineStrong,
+    backgroundColor: t.panel,
+  },
+  choiceItemOn: { backgroundColor: t.blueFill, borderColor: t.blueFill },
+
+  notice: {
+    flexDirection: 'row',
+    gap: space.sm,
+    padding: space.md,
+    borderRadius: radius.control,
+    backgroundColor: t.sunken,
+  },
+  noticeWarning: { backgroundColor: t.amberWash },
+  noticeText: { flex: 1 },
+}));

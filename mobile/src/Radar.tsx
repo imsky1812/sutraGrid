@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { toRelative, type Point } from './geo';
 import { reckon, type TrackedNeighbour } from './surroundings';
-import { color, radius as radii, type } from './theme';
+import { color, radius as radii, type } from './legacyTheme';
 
 /**
  * The driver's own view of the road: them in the middle pointing up, and the

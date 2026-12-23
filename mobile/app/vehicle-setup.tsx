@@ -15,8 +15,8 @@ import { router } from 'expo-router';
 import { listMyVehicles, registerVehicle, validateVehicleNumber, Vehicle } from '../src/vehicles';
 import { supabase } from '../src/supabase';
 import { forgetThisDevice } from '../src/push';
-import { AccentAction, Badge, Card, Field, Label, PillButton } from '../src/ui';
-import { color, radius, space, type } from '../src/theme';
+import { AccentAction, Badge, Card, Field, Label, PillButton } from '../src/legacyUi';
+import { color, radius, space, type } from '../src/legacyTheme';
 
 const TYPE_GLYPH: Record<string, string> = {
   NORMAL: '🚗',

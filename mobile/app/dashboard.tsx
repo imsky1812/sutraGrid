@@ -19,8 +19,8 @@ import { useHere } from '../src/shift/useHere';
 import { useKeyboardSheet } from '../src/shift/useKeyboardSheet';
 import { useNotice } from '../src/shift/useNotice';
 import { useShift } from '../src/shift/useShift';
-import { AccentAction, Badge, Card, Chip, Field, Label, NavBar, PillButton } from '../src/ui';
-import { color, radius, shadow, space, type } from '../src/theme';
+import { AccentAction, Badge, Card, Chip, Field, Label, NavBar, PillButton } from '../src/legacyUi';
+import { color, radius, shadow, space, type } from '../src/legacyTheme';
 
 /** Only where the map looks before the first GPS fix. Never a routing origin. */
 const BANGALORE = { latitude: 12.9716, longitude: 77.5946 };
