@@ -245,6 +245,14 @@ describe('the warning card', () => {
     expect([1, 2, 3].map(background)).toEqual([day.amberFill, day.redFill, day.panel]);
   });
 
+  // The planner's list scrolls, so a long message is never cut there.
+  it('cuts a long message only on the driving screen', async () => {
+    await render(<WarningCard hazard={hazard} />);
+    expect(screen.getByText(hazard.detail).props.numberOfLines).toBeUndefined();
+    await screen.rerender(<WarningCard hazard={hazard} large />);
+    expect(screen.getByText(hazard.detail).props.numberOfLines).toBe(4);
+  });
+
   it('can be dismissed where it is listed', async () => {
     const onDismiss = jest.fn();
     await render(<WarningCard hazard={hazard} onDismiss={onDismiss} />);

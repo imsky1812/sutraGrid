@@ -41,7 +41,7 @@ export function WarningCard({
           <Txt kind={large ? 'title' : 'heading'} tone={ink} numberOfLines={2} maxFontSizeMultiplier={1.3}>
             {title}
           </Txt>
-          <Txt tone={ink} numberOfLines={4} maxFontSizeMultiplier={1.4}>
+          <Txt tone={ink} numberOfLines={large ? 4 : undefined} maxFontSizeMultiplier={1.4}>
             {detail}
           </Txt>
           {more ? (
