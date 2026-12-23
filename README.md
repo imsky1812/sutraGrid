@@ -353,8 +353,8 @@ cd admin-dashboard && python -m http.server 8080
 ```
 
 Apply new migrations before deploying a console that uses them. It listens to
-every table it shows on one Realtime channel, so a table that is not there yet
-can cost it all its live updates.
+every table it shows on one Realtime channel, and Supabase refuses the whole
+channel if one of them does not exist, so the console would get no live updates.
 
 Deploy it packed, never as it is:
 
@@ -367,6 +367,10 @@ cd mobile && npx eas deploy:alias --prod --id <the preview's id>
 The host refuses a visitor after about 110 requests in a few seconds, counting
 everyone behind one address together. Unpacked, one visit is 37 requests, so
 three people on the same Wi-Fi could lock each other out; packed, it is 4.
+
+After `deploy:alias` the live address can keep serving the previous version from
+the host's cache for about three minutes. It is served whole, so nobody gets a
+mix of the two.
 
 Supabase needs to know where auth emails may return to. In
 **Authentication → URL Configuration**, set the site URL to
