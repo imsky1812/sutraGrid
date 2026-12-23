@@ -655,6 +655,10 @@ Things that cost real time here and are worth knowing:
   hands Realtime each refreshed token (they expire hourly, after which rows are
   silently withheld), and re-reads positions every 15 seconds regardless.
   Treat Realtime as the fast path, never as the only one.
+- **EAS Hosting counts requests, not visitors.** It answers 429 after about 110
+  in a few seconds from one address, and answers 200 with the home page for a
+  file that does not exist. So the console is deployed packed, and a deploy is
+  checked by comparing the files, not the status codes.
 - **The `hidden` attribute is only `display: none` in the UA stylesheet.** Any
   author `display` rule beats it, which silently broke the dashboard's sign-in
   gate: login succeeded and the console rendered underneath it.
