@@ -160,6 +160,43 @@ describe('speeding against it', () => {
     assert.equal(rows[0].speed, 85);
   });
 
+  // The break keeps the strictest limit for the record. The console shows it
+  // live, so it must also say which limit applies where the vehicle is now.
+  test('a break also says the limit where the vehicle is now', async () => {
+    const db = await setup();
+    await zone(db);
+    await report(db, at(0), 90);
+    await report(db, at(400), 91);
+    const [v] = (await db.query(`select speed, speed_limit, detail, cleared_at from public.violations`)).rows;
+    assert.deepEqual([v.speed, v.speed_limit, v.cleared_at], [91, 25, null]);
+    assert.deepEqual([v.detail.place, v.detail.now_limit, v.detail.now_place], ['St Mary School', 80, null]);
+  });
+
+  test('leaving a slow zone at a legal speed ends the break, however close to the limit', async () => {
+    const db = await setup();
+    await zone(db);
+    await report(db, at(0), 78);
+    await report(db, at(400), 78);
+    const { rows } = await db.query(`select cleared_at is not null as over from public.violations`);
+    assert.deepEqual(rows, [{ over: true }]);
+  });
+
+  test('hovering at one limit is still a single break', async () => {
+    const db = await setup();
+    for (const speed of [84, 78, 83, 79, 82]) await report(db, at(0), speed);
+    const { rows } = await db.query(`select cleared_at from public.violations`);
+    assert.deepEqual(rows, [{ cleared_at: null }]);
+  });
+
+  test('when a stricter place takes over, the break names that place', async () => {
+    const db = await setup();
+    await zone(db);
+    await report(db, at(400), 90);
+    await report(db, at(0), 60);
+    const [v] = (await db.query(`select speed_limit, detail from public.violations`)).rows;
+    assert.deepEqual([v.speed_limit, v.detail.place, v.detail.limit_source], [25, 'St Mary School', 'zone']);
+  });
+
   test('a broken lookup never blocks a position', async () => {
     const db = await setup();
     await db.query(`alter table public.zones disable trigger zones_prepare`);

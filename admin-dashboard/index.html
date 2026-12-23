@@ -1,95 +1,147 @@
+<!doctype html>
+<html lang="en" data-theme="day">
+<head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#0B0D09">
 <title>SUTRA Control</title>
-
+<meta name="description" content="Live fleet map, rule breaks and green corridors for SUTRA operators and drivers.">
+<script>
+  // Before the first paint, so Night does not flash white.
+  (function () {
+    var saved = null;
+    try { saved = localStorage.getItem('sutra-theme'); } catch (e) {}
+    var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = saved || (dark ? 'night' : 'day');
+  })();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..900&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/panels.css">
+<link rel="stylesheet" href="css/map.css">
+</head>
+<body>
 
-<div id="gate" class="gate">
-  <form id="gate-form" class="gate-card" autocomplete="on">
-    <span class="brand"><span class="brand-mark">&#9678;</span> sutra control</span>
-    <h1>Sign in</h1>
-    <p class="muted">Operators monitor the fleet. Drivers see their own vehicles and history. The same account works in the mobile app.</p>
+<main id="gate" class="gate" hidden>
+  <section class="gate-intro">
+    <span class="plate big">SUTRA</span>
+    <h1>See the whole fleet, and what needs you first.</h1>
+    <p>SUTRA follows vehicles live, warns drivers about hazards and speeding, and asks traffic ahead of an ambulance to give way.</p>
+    <a class="btn primary" href="?demo">Open the demo</a>
+    <p class="muted small">Made-up vehicles on real Delhi roads. No account needed.</p>
+  </section>
 
-    <label class="label" for="email">Email</label>
-    <input class="field" id="email" type="email" autocomplete="username" placeholder="you@example.com" required>
-
-    <label class="label" for="password">Password</label>
-    <input class="field" id="password" type="password" autocomplete="current-password" placeholder="Password" required>
-
-    <p id="gate-error" class="error" hidden></p>
-    <button class="pill accent" id="gate-submit" type="submit">Sign in</button>
-    <button class="btn" id="gate-signup" type="button">Create an account</button>
-    <a class="btn demo-link" href="?demo">Try the demo, no account needed</a>
-    <button class="link-btn" id="gate-reset" type="button">Forgot your password?</button>
-  </form>
-</div>
-
-<main id="console" class="shell" hidden>
-  <aside class="sidebar">
-    <div class="sidebar-head">
-      <span class="brand"><span class="brand-mark">&#9678;</span> sutra control</span>
-      <button class="icon-btn" id="sign-out" title="Sign out" aria-label="Sign out">&#9096;</button>
-    </div>
-    <p id="demo-note" class="demo-note" hidden><strong>Demo.</strong> Made-up vehicles, nothing is real.<span> Try anything; it resets on reload.</span></p>
-
-    <div class="search">
-      <input id="search" type="search" placeholder="Search vehicle or driver" aria-label="Search fleet">
-      <span class="search-icon" aria-hidden="true">&#9906;</span>
-    </div>
-
-    <div class="filters">
-      <div class="filter-group">
-        <small class="muted">Show me</small>
-        <div class="chips" id="filter-chips" role="group" aria-label="Filter">
-          <button class="chip active" data-filter="all" type="button">All</button>
-          <button class="chip" data-filter="emergency" type="button">Emergency</button>
-          <button class="chip" data-filter="speeding" type="button">Speeding</button>
-        </div>
+  <section class="gate-card">
+    <form id="gate-form" class="form" novalidate>
+      <h2>Sign in</h2>
+      <p class="muted">Use the same account as the SUTRA app. Drivers see their own vehicles.</p>
+      <label>Email<input class="field" id="email" type="email" autocomplete="username"></label>
+      <label>Password<input class="field" id="password" type="password" autocomplete="current-password"></label>
+      <p id="gate-message" class="gate-message" role="status" hidden></p>
+      <button class="btn primary" id="gate-submit" type="submit">Sign in</button>
+      <div class="gate-links">
+        <button class="link-btn" id="gate-signup" type="button">Create an account</button>
+        <button class="link-btn" id="gate-reset" type="button">Forgot your password?</button>
       </div>
-      <div class="filter-group">
-        <small class="muted">Sort by</small>
-        <div class="chips" id="sort-chips" role="group" aria-label="Sort">
-          <button class="chip active" data-sort="plate" type="button">Plate</button>
-          <button class="chip" data-sort="speed" type="button">Speed</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="list-head">
-      <strong id="fleet-count">0 vehicles</strong>
-      <span class="conn"><i id="live-dot" class="dot"></i><small id="conn-state">connecting</small></span>
-    </div>
-
-    <div id="vehicle-list" class="list"></div>
-
-    <div class="events-head">
-      <small class="muted" id="events-label">Events</small>
-      <small class="muted" id="violation-count">0 rule breaks</small>
-    </div>
-    <div id="log" class="log"></div>
-  </aside>
-
-  <section class="map-wrap">
-    <div id="map" class="map"></div>
-    <div class="map-tools">
-      <button class="tool-btn" id="fit-all" type="button">Fit all</button>
-      <button class="tool-btn" id="open-drawer" type="button">Insights</button>
-      <button class="tool-btn" id="open-vehicles" type="button" hidden>Vehicles</button>
-      <button class="tool-btn" id="toggle-heatmap" type="button">Speeding map</button>
-      <button class="tool-btn" id="open-zones" type="button" hidden>Zones</button>
-    </div>
-    <div id="corridors" class="corridor-panel" hidden></div>
-    <div id="detail" class="detail" hidden></div>
-    <div id="drawer" class="drawer" hidden></div>
-    <div id="replay" class="replay-bar" hidden></div>
+    </form>
+    <form id="recover-form" class="form" novalidate hidden>
+      <h2>Choose a new password</h2>
+      <label>New password<input class="field" id="new-password" type="password" autocomplete="new-password"></label>
+      <p id="recover-message" class="gate-message" role="status" hidden></p>
+      <button class="btn primary" type="submit">Save and continue</button>
+    </form>
   </section>
 </main>
 
+<div id="console" class="console" hidden>
+  <header class="topbar">
+    <a class="brand" href="#/"><span class="plate">SUTRA</span> Control</a>
+    <nav id="nav" aria-label="Main">
+      <a href="#/" data-route="home">Live map</a>
+      <a href="#/zones" data-route="zones" data-operator>Zones</a>
+      <a href="#/access" data-route="access" data-operator>Emergency access</a>
+      <a href="#/message" data-route="message" data-operator>Message fleet</a>
+    </nav>
+    <p id="connection" class="connection" role="status"></p>
+    <button class="icon-btn" id="notify" type="button"></button>
+    <button class="icon-btn" id="theme" type="button"></button>
+    <button class="icon-btn" id="sign-out" type="button"></button>
+  </header>
+
+  <aside id="rail" class="rail" aria-label="Fleet">
+    <section class="attention" aria-labelledby="attention-title">
+      <h2 id="attention-title">Needs attention <span id="attention-count" class="count"></span></h2>
+      <p id="attention-clear" class="muted" hidden>Nothing right now.</p>
+      <ul id="attention-list"></ul>
+      <p id="handled-note" class="handled-note" role="status" hidden></p>
+      <p id="announce" class="sr-only" aria-live="polite"></p>
+    </section>
+
+    <div class="tabs" role="tablist" aria-label="Fleet or activity">
+      <button id="tab-fleet" role="tab" aria-selected="true" aria-controls="fleet" type="button">Fleet</button>
+      <button id="tab-activity" role="tab" aria-selected="false" aria-controls="activity" type="button" tabindex="-1">Activity</button>
+    </div>
+
+    <section id="fleet" role="tabpanel" aria-labelledby="tab-fleet">
+      <div class="find">
+        <label class="search"><input class="field" id="search" type="search" placeholder="Plate or driver" aria-label="Search by plate or driver"></label>
+        <select class="field" id="sort" aria-label="Sort by">
+          <option value="plate">By plate</option>
+          <option value="speed">By speed</option>
+        </select>
+      </div>
+      <div id="filters" class="filters" role="group" aria-label="Show">
+        <button type="button" data-filter="all" aria-pressed="true">All <span></span></button>
+        <button type="button" data-filter="emergency" aria-pressed="false">Emergency <span></span></button>
+        <button type="button" data-filter="speeding" aria-pressed="false">Speeding <span></span></button>
+      </div>
+      <p id="fleet-empty" class="muted empty" hidden></p>
+      <details id="group-moving" open hidden><summary>Moving <span id="count-moving" class="count"></span></summary><ul id="list-moving"></ul></details>
+      <details id="group-stopped" open hidden><summary>Stopped <span id="count-stopped" class="count"></span></summary><ul id="list-stopped"></ul></details>
+      <details id="group-quiet" hidden><summary>Offline <span id="count-quiet" class="count"></span></summary><ul id="list-quiet"></ul></details>
+    </section>
+
+    <section id="activity" role="tabpanel" aria-labelledby="tab-activity" hidden>
+      <div class="find">
+        <label class="search"><input class="field" id="activity-search" type="search" placeholder="Plate or driver" aria-label="Search activity by plate or driver"></label>
+        <select class="field" id="activity-kind" aria-label="Kind of activity">
+          <option value="all">Everything</option>
+          <option value="breaks">Rule breaks</option>
+          <option value="zones">Zones</option>
+          <option value="corridors">Corridors</option>
+        </select>
+      </div>
+      <div class="week-row">
+        <p id="week-breaks" class="muted small"></p>
+        <button class="btn" id="week-report" type="button"><span>Weekly report</span></button>
+      </div>
+      <p id="activity-problem" class="warn small week-problem" role="alert"></p>
+      <p id="activity-empty" class="muted empty">Nothing has happened yet.</p>
+      <ul id="activity-list"></ul>
+      <button class="btn" id="activity-older" type="button">Show older</button>
+      <p id="activity-end" class="muted small empty" hidden>That is everything kept.</p>
+    </section>
+
+    <p id="demo-note" class="demo-note" hidden>This is a demo with made-up vehicles. <span>Try anything: it resets when you reload.</span></p>
+  </aside>
+
+  <section class="map-area" aria-label="Map">
+    <div id="map" class="map"></div>
+    <div class="map-tools">
+      <button class="btn" id="fit" type="button">Show whole fleet</button>
+      <button class="btn" id="heat" type="button" aria-pressed="false">Rule-break map</button>
+    </div>
+    <div id="replay" class="replay" role="group" aria-label="Trip replay" hidden></div>
+  </section>
+
+  <aside id="panel" class="panel" aria-label="Details" tabindex="-1" hidden></aside>
+</div>
+
+<noscript>SUTRA Control needs JavaScript.</noscript>
 <script src="config.js"></script>
 <script type="module" src="app.js"></script>
+</body>
+</html>

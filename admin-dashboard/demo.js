@@ -158,7 +158,7 @@ export function ruleBreaks(samples) {
   let lastBrake = -99;
   samples.forEach((s, i) => {
     if (s.speed > SPEED_LIMIT + OVERSPEED_MARGIN) {
-      if (!over) breaks.push((over = { kind: 'OVERSPEED', from: i, to: i, peak: s.speed }));
+      if (!over) breaks.push((over = { kind: 'SPEEDING', from: i, to: i, peak: s.speed }));
       over.peak = Math.max(over.peak, s.speed);
       over.to = i;
     } else if (over && s.speed < SPEED_LIMIT - 4) {
@@ -192,6 +192,13 @@ function query(db, table) {
     if (action === 'insert') {
       const rows = [].concat(payload).map((row) => db.insert(table, row));
       return { data: one ? { ...rows[0] } : rows.map((r) => ({ ...r })), error: null };
+    }
+    if (action === 'upsert') {
+      // The only table saved this way has one row a vehicle.
+      const known = db.rows(table, filters).find((row) => row.vehicle_id === payload.vehicle_id);
+      if (known) db.update(table, known, payload);
+      else db.insert(table, payload);
+      return { data: null, error: null };
     }
     let rows = db.rows(table, filters).filter((row) => filters.every((f) => f.test(row)));
     if (action === 'update') {
@@ -228,6 +235,11 @@ function query(db, table) {
       payload = row;
       return builder;
     },
+    upsert(row) {
+      action = 'upsert';
+      payload = row;
+      return builder;
+    },
     update(patch) {
       action = 'update';
       payload = patch;
@@ -238,9 +250,11 @@ function query(db, table) {
       return builder;
     },
     eq: (c, v) => add(c, 'eq', v, (r) => r[c] === v),
+    is: (c, v) => add(c, 'is', v, (r) => (r[c] ?? null) === v),
     in: (c, vs) => add(c, 'in', vs, (r) => vs.includes(r[c])),
-    // Every compared column is an ISO timestamp, but trips are given to and
-    // from the console as such too, so string order is time order.
+    // Every compared column is an id, or an ISO timestamp, whose text order is
+    // its time order.
+    lt: (c, v) => add(c, 'lt', v, (r) => r[c] < v),
     gt: (c, v) => add(c, 'gt', v, (r) => r[c] > v),
     gte: (c, v) => add(c, 'gte', v, (r) => r[c] >= v),
     lte: (c, v) => add(c, 'lte', v, (r) => r[c] <= v),
@@ -300,6 +314,7 @@ export function createDemo({ now = Date.now() } = {}) {
     corridor_warnings: [],
     signal_commands: [],
     emergency_grants: [],
+    attention_handled: [],
   };
 
   // --- Storage and live updates -------------------------------------------
@@ -310,7 +325,7 @@ export function createDemo({ now = Date.now() } = {}) {
   const emit = (table, eventType, row) => {
     if (!channel?.joined) return;
     const target = channel;
-    const payload = { eventType, new: { ...row }, old: {} };
+    const payload = eventType === 'DELETE' ? { eventType, new: {}, old: { ...row } } : { eventType, new: { ...row }, old: {} };
     queueMicrotask(() => {
       target.handlers
         .filter((h) => h.table === table && (h.event === '*' || h.event === eventType))
@@ -341,6 +356,7 @@ export function createDemo({ now = Date.now() } = {}) {
     remove(table, rows) {
       const gone = new Set(rows);
       tables[table] = tables[table].filter((r) => !gone.has(r));
+      rows.forEach((row) => emit(table, 'DELETE', row));
     },
   };
 
@@ -548,9 +564,33 @@ export function createDemo({ now = Date.now() } = {}) {
     unit.zones.forEach((id) => active.has(id) || unit.zones.delete(id));
   }
 
+  /** The limit where a vehicle is: the strictest zone it is in, or the fleet's. */
+  const limitAt = (s) => tables.zones
+    .filter((z) => z.active && z.speed_limit_kmh && inside(z.polygon, s.lat, s.lng))
+    .map((z) => ({ limit: z.speed_limit_kmh, place: z.name }))
+    .reduce((a, b) => (b.limit < a.limit ? b : a), { limit: SPEED_LIMIT, place: null });
+
+  /** As in the database: one break at a time, closed once clear of the limit. */
+  function followSpeeding(unit, s) {
+    if (!unit.open) return;
+    const { speed, speed_limit: strictest, detail } = unit.open;
+    const { limit, place } = limitAt(s);
+    if (s.speed > limit) {
+      db.update('violations', unit.open, {
+        speed: Math.max(speed, s.speed),
+        speed_limit: Math.min(strictest, limit),
+        detail: { ...detail, ...(limit < strictest && { place }), now_limit: limit, now_place: place },
+      });
+    } else if (s.speed < limit - 5 || limit > (detail?.now_limit ?? strictest)) {
+      db.update('violations', unit.open, { cleared_at: iso(clock) });
+      unit.open = null;
+    }
+  }
+
   function reportSpeeding(unit, s, speed, limit, place) {
-    db.insert('violations', {
-      vehicle_id: unit.id, kind: 'OVERSPEED', speed, speed_limit: limit, lat: s.lat, lng: s.lng,
+    if (unit.open) return;
+    unit.open = db.insert('violations', {
+      vehicle_id: unit.id, kind: 'SPEEDING', speed, speed_limit: limit, lat: s.lat, lng: s.lng,
       occurred_at: iso(clock), cleared_at: null, detail: place ? { place } : null,
     });
     raise(unit, 'OVERSPEED', { speed: Math.round(speed), limit, ...(place ? { place } : {}) });
@@ -565,7 +605,7 @@ export function createDemo({ now = Date.now() } = {}) {
 
   function startCorridor() {
     corridor = db.insert('corridors', {
-      vehicle_id: ambulance.id, status: 'ACTIVE', destination_name: 'Sample Hospital', expires_at: iso(clock + 45 * 60_000),
+      vehicle_id: ambulance.id, status: 'ACTIVE', destination_name: 'Sample Hospital', started_at: iso(clock), expires_at: iso(clock + 45 * 60_000),
     });
     ROUTES.corridor.forEach(([lat, lng], seq) => tables.corridor_route_points.push({ corridor_id: corridor.id, seq, lat, lng }));
     for (let seq = 1; seq <= 9; seq++) {
@@ -639,10 +679,11 @@ export function createDemo({ now = Date.now() } = {}) {
       if (last) emit('vehicle_positions', 'UPDATE', row);
       if (unit === ambulance) moveCorridor(index, s);
       if (unit.spec.parked) return;
+      followSpeeding(unit, s);
       checkZones(unit, s);
       unit.breaks.filter((b) => b.from === index).forEach((b) => {
         if (unit === ambulance && corridor) return;
-        if (b.kind === 'OVERSPEED') return reportSpeeding(unit, s, s.speed, SPEED_LIMIT);
+        if (b.kind === 'SPEEDING') return reportSpeeding(unit, s, s.speed, SPEED_LIMIT);
         const v = violationRow(unit, b, clock - index * 1000, unit.samples);
         db.insert('violations', v);
         return raise(unit, 'HARSH_BRAKE', { from_kmh: v.detail.from_kmh, to_kmh: v.detail.to_kmh, seconds: 2 });

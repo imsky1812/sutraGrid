@@ -1,0 +1,149 @@
+/* Colour has one job each, the same in both themes:
+   red    an emergency vehicle
+   green  a green corridor
+   amber  a rule break, a warning or an error
+   blue   selected, or can be pressed
+   violet a zone
+   A -fill is a solid shape, a -wash sits behind text, and the plain name is
+   for text and icons. */
+
+:root {
+  color-scheme: light;
+  --panel: #FFFFFF;
+  --sunken: #EFF2F6;
+  --hover: #E6EBF1;
+  --line: #D3DAE3;
+  --line-strong: #8A96A5;
+  --ink: #15202D;
+  --muted: #4F5C6B;
+
+  --blue: #1257B8;       --blue-fill: #1257B8;   --on-blue: #FFFFFF;   --blue-wash: #E3EDFB;
+  --red: #B81419;        --red-fill: #C8161C;    --on-red: #FFFFFF;    --red-wash: #FBE7E7;
+  --green: #0A6B34;      --green-fill: #0D8040;  --on-green: #FFFFFF;  --green-wash: #E0F3E7;
+  --amber: #875000;      --amber-fill: #F5AE1B;  --on-amber: #241700;  --amber-wash: #FDF0D3;
+  --violet: #6439AE;     --violet-fill: #7A4CC6; --violet-wash: #EEE8FA;
+
+  --plate: #FFFFFF;
+  --plate-ink: #10161D;
+  --plate-edge: #10161D;
+
+  --lift: 0 1px 2px rgba(21, 32, 45, 0.18), 0 4px 14px rgba(21, 32, 45, 0.14);
+}
+
+:root[data-theme='night'] {
+  color-scheme: dark;
+  --panel: #1C2736;
+  --sunken: #243143;
+  --hover: #2C3B50;
+  --line: #36465B;
+  --line-strong: #7286A0;
+  --ink: #EDF2F8;
+  --muted: #A9B7C8;
+
+  --blue: #93C0FF;       --blue-fill: #78B0FF;   --on-blue: #0B1A2E;   --blue-wash: #26405F;
+  --red: #FF9C97;        --red-fill: #F0474A;    --on-red: #FFFFFF;    --red-wash: #4A2A34;
+  --green: #6FDC9C;      --green-fill: #3FC57A;  --on-green: #06210F;  --green-wash: #1F4638;
+  --amber: #FFC95C;      --amber-fill: #FFBE3D;  --on-amber: #241700;  --amber-wash: #473B26;
+  --violet: #C6ABFF;     --violet-fill: #AE8CF7; --violet-wash: #3A3459;
+
+  /* A plate is reflective: it stays light when everything around it goes dark. */
+  --plate: #F2F4F1;
+  --plate-edge: #F2F4F1;
+
+  --lift: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--sunken);
+  color: var(--ink);
+  font: 400 15px/1.45 Overpass, 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, p, ol, ul { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+h1 { font-size: 28px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02em; }
+h2 { font-size: 20px; line-height: 1.25; font-weight: 800; letter-spacing: -0.01em; }
+h3 { font-size: 15px; line-height: 1.3; font-weight: 700; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--blue); }
+
+:focus-visible { outline: 3px solid var(--blue-fill); outline-offset: 2px; }
+
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.warn { color: var(--amber); font-weight: 600; }
+.icon { width: 20px; height: 20px; flex: none; display: block; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+
+/* --- The number plate: how a vehicle is named everywhere ------------------- */
+.plate {
+  display: inline-block;
+  padding: 3px 7px 1px;
+  background: var(--plate);
+  color: var(--plate-ink);
+  border: 1.5px solid var(--plate-edge);
+  border-radius: 4px;
+  font-weight: 800;
+  font-size: 14px;
+  line-height: 1.2;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.plate.big { font-size: 26px; padding: 7px 12px 3px; border-width: 2.5px; border-radius: 7px; }
+
+/* --- Controls -------------------------------------------------------------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 38px; padding: 7px 14px;
+  background: var(--panel); color: var(--blue);
+  border: 1px solid var(--line-strong); border-radius: 7px;
+  font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--blue-wash); border-color: var(--blue); }
+.btn.primary { background: var(--blue-fill); border-color: var(--blue-fill); color: var(--on-blue); }
+/* The fill is named again: the plain hover above outranks .btn.primary. */
+.btn.primary:hover:not(:disabled) { background: var(--blue-fill); border-color: var(--blue-fill); filter: brightness(1.1); }
+.btn[aria-pressed='true'] { background: var(--blue-wash); border-color: var(--blue); }
+.btn.armed, .btn.armed:hover:not(:disabled) { background: var(--amber-fill); border-color: var(--amber-fill); color: var(--on-amber); }
+.btn:disabled { opacity: 0.55; cursor: default; }
+.btn .icon { width: 18px; height: 18px; }
+/* The typeface sits a little high in its line. */
+.btn > span { padding-top: 2px; }
+
+.icon-btn {
+  display: grid; place-items: center; flex: none;
+  width: 38px; height: 38px; padding: 0;
+  background: none; border: 0; border-radius: 7px; color: var(--muted);
+}
+.icon-btn:hover { background: var(--hover); color: var(--ink); }
+
+.link-btn { background: none; border: 0; padding: 6px 0; color: var(--blue); text-decoration: underline; }
+
+.field {
+  width: 100%; min-height: 42px; padding: 9px 11px;
+  background: var(--panel); color: var(--ink);
+  border: 1px solid var(--line-strong); border-radius: 7px;
+}
+.field:hover { border-color: var(--ink); }
+.field:focus { outline: 3px solid var(--blue-fill); outline-offset: -1px; border-color: transparent; }
+.field::placeholder { color: var(--muted); opacity: 1; }
+textarea.field { resize: vertical; min-height: 78px; }
+.form { display: grid; gap: 14px; }
+.form label, .labelled { display: grid; gap: 5px; font-weight: 600; font-size: 14px; }
+.form label > *, .labelled > * { font-weight: 400; font-size: 15px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

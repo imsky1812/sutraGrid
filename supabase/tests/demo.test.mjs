@@ -78,7 +78,44 @@ describe('the fleet', () => {
   });
 });
 
+// The console trusts the database about speeding, so the demo has to record it
+// the way the database does or it would hide a mistake in the console.
+describe('speeding, recorded as the database records it', () => {
+  test('one break at a time, opened over the limit and closed once slower', async () => {
+    const d = demo();
+    let opened = 0;
+    let closed = 0;
+    for (let i = 0; i < 90; i++) {
+      d.advance(20);
+      const open = await rows(d.client.from('violations').select('*').eq('kind', 'SPEEDING').is('cleared_at', null));
+      const at = new Map((await rows(d.client.from('vehicle_positions').select('*'))).map((p) => [p.vehicle_id, p]));
+      assert.equal(new Set(open.map((v) => v.vehicle_id)).size, open.length);
+      open.forEach((v) => assert.ok(at.get(v.vehicle_id).speed >= v.speed_limit - 5, `${at.get(v.vehicle_id).speed} under ${v.speed_limit}`));
+      opened += open.length;
+    }
+    const since = new Date(NOW).toISOString();
+    closed = (await rows(d.client.from('violations').select('*').gte('occurred_at', since))).filter((v) => v.kind === 'SPEEDING' && v.cleared_at).length;
+    assert.ok(opened > 0 && closed > 0, `${opened} open, ${closed} closed`);
+    const kinds = new Set((await rows(d.client.from('violations').select('*'))).map((v) => v.kind));
+    assert.deepEqual([...kinds].filter((k) => !['SPEEDING', 'HARSH_BRAKE', 'WRONG_WAY'].includes(k)), []);
+  });
+});
+
 describe('what a visitor can try', () => {
+  test('marking a vehicle handled is kept, told to every console, and can be undone', async () => {
+    const d = demo();
+    const heard = [];
+    d.client.channel('x').on('postgres_changes', { event: '*', table: 'attention_handled' }, (p) => heard.push(p)).subscribe(() => {});
+    const table = () => d.client.from('attention_handled');
+    await table().upsert({ vehicle_id: 'demo-04', up_to: new Date(NOW).toISOString() });
+    await table().upsert({ vehicle_id: 'demo-04', up_to: new Date(NOW + 1000).toISOString() });
+    assert.equal((await rows(table().select('*'))).length, 1);
+    await table().delete().eq('vehicle_id', 'demo-04');
+    await flush();
+    assert.deepEqual(heard.map((p) => p.eventType), ['INSERT', 'UPDATE', 'DELETE']);
+    assert.equal(heard[2].old.vehicle_id, 'demo-04');
+  });
+
   test('an alert is received by a live vehicle and not by the offline one', async () => {
     const d = demo();
     const heard = [];

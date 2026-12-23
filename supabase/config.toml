@@ -385,6 +385,39 @@ deno_version = 2
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 
+# Edge Function access control.
+#
+# notify, signal-dispatch and push-receipts are invoked by the database (pg_net)
+# and pg_cron, never by the app. verify_jwt is OFF so a dedicated non-JWT
+# internal secret can be used as the Bearer; each function checks that secret in
+# its handler and FAILS CLOSED when it is unset. Configure it with:
+#   npx supabase secrets set SUTRA_INTERNAL_SECRET=<fresh random value>
+# and store the SAME value in Vault as `sutra_push_key` (a random secret, NOT
+# the anon key). Until both are set, these functions refuse every request.
+[functions.notify]
+verify_jwt = false
+
+[functions.signal-dispatch]
+verify_jwt = false
+
+[functions.push-receipts]
+verify_jwt = false
+
+# The user-facing functions keep verify_jwt ON, so only a request carrying a
+# valid Supabase JWT reaches them. They should additionally identify the user
+# (auth.getUser) and rate-limit per user — see SECURITY.md, "Edge functions".
+[functions.directions]
+verify_jwt = true
+
+[functions.geocode]
+verify_jwt = true
+
+[functions.nearby]
+verify_jwt = true
+
+[functions.corridor]
+verify_jwt = true
+
 [analytics]
 enabled = true
 port = 54327

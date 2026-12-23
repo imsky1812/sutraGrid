@@ -93,6 +93,11 @@ export function buildPositionRow(
     destination_lng: destination?.longitude ?? null,
     destination_name: destination?.name ?? null,
     alert_message: alertMessage ? alertMessage.slice(0, MAX_ALERT_LENGTH) : null,
+    // The client's capture time. The live vehicle_positions row does NOT trust
+    // it: a BEFORE INSERT/UPDATE trigger stamps updated_at = now() server-side
+    // (migration 20261213000026_security_hardening), so a wrong clock cannot
+    // post-date a fix past the staleness/proximity windows. It survives only as
+    // the capture time for buffered history, which the database bounds to 12 h.
     updated_at: new Date().toISOString(),
     // Deliberately no emergency field. The server derives that by joining to
     // vehicles.is_emergency_authorized, so there is nothing here to forge.
@@ -176,7 +181,7 @@ function startBackground(intervalMs: number): Promise<void> {
     foregroundService: {
       notificationTitle: 'SUTRA Vehicle Client',
       notificationBody: 'Sharing your location with SUTRA traffic control.',
-      notificationColor: '#D7F94A',
+      notificationColor: '#1257B8',
     },
   });
 }

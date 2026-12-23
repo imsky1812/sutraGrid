@@ -30,16 +30,6 @@ export type CorridorPlan = {
 
 type Point = { latitude: number; longitude: number };
 
-export const CORRIDOR_COLOR = '#22C55E';
-
-/** Stoplight colours, so the state reads at a glance from across a cab. */
-export const SIGNAL_COLOR: Record<SignalState, string> = {
-  WAITING: '#FF6B5A',
-  PREEMPT: '#F5B63B',
-  GREEN: '#22C55E',
-  PASSED: '#6B6F65',
-};
-
 export const SIGNAL_LABEL: Record<SignalState, string> = {
   WAITING: 'Red',
   PREEMPT: 'Clearing',

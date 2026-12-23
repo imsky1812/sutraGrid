@@ -70,30 +70,118 @@ An operator sees each alert land. The app writes an `alert_receipts` row the
 moment an alert reaches it open, and the console shows those live against each
 alert and on the vehicle's card, and warns before sending to an offline
 vehicle. A missing receipt reads "not yet seen in the app", never "failed": an
-alert pushed to a closed app leaves no receipt. The console's small pure
-helpers (dated "last seen", label collision, delivery wording) live in
-`admin-dashboard/console-math.js` and are tested with the database suite.
+alert pushed to a closed app leaves no receipt.
+
+The console opens on what needs someone now: active corridors, vehicles about to
+cross paths, speeding, and rule breaks in the last few minutes. Everything about
+one vehicle is on one page with its own address (`#/vehicle/<id>`), so it can be
+linked and the Back button works.
+
+An operator can mark a card *Handled*. It goes from every operator's console
+(`attention_handled`) and comes back when something newer happens to that
+vehicle. An active corridor cannot be put away. The bell in the header turns on a
+sound for anything new, and a desktop notification while another window is in
+front; it is off until asked for. *Activity* can be searched, goes back as far as
+events are kept, and saves a weekly report as a CSV file.
+
+It is plain ES modules with no build step:
+
+| In `admin-dashboard/` | What it holds |
+| --- | --- |
+| `js/attention.js`, `fleet.js`, `describe.js`, `week.js`, `activity.js`, `report.js`, `outline.js`, `router.js`, `console-math.js`, `replay-math.js` | What to show. No page needed, tested in Node |
+| `js/store.js`, `live.js`, `backend.js`, `pages.js`, `handled.js` | The data: one shared state, kept fresh from Realtime and a 15 second re-read |
+| `js/notify.js` | The sound and the desktop notification |
+| `js/map.js`, `corridors.js`, `zones.js`, `heatmap.js`, `replay.js` | What is drawn on the map |
+| `js/panels/` | One file for each panel |
+| `css/` | Colours and type, layout, panels, map |
+
+`supabase/tests/console_queries.test.mjs` runs every query found in that source
+against the real schema, because nothing else would notice a misspelled column.
+
+---
+
+## The driver app
+
+A shift has two views, and the vehicle's speed chooses between them. Above
+10 km/h the **driving view** opens: the map, the speed, at most one warning at a
+time, and one large button. After 20 seconds at rest the **planner** comes back
+with four tabs: *Go to*, *Corridor*, *Around me* and *Settings*. Either can be
+opened by hand. The screen stays on while driving.
+
+The large button does whatever matters most: dismiss the warning, end the
+corridor, open one, or open the planner. For 0.6 seconds after it changes it
+ignores a press, so a finger already on its way does nothing it did not mean.
+Ending a corridor takes a second press.
+
+The speed is the phone's, and it says "No GPS" rather than showing a number
+older than 5 seconds. Android passes an unknown speed on as 0, so a 0 that no
+car could have braked to is not believed.
+
+| In `mobile/` | What it holds |
+| --- | --- |
+| `app/` | The routes: sign-in, vehicles, the shift, trips and history |
+| `src/driving/` | What to show: which view, which warning, what the button does. No screen needed |
+| `src/shift/` | What a shift does: reporting, alerts, position, destination, corridor |
+| `src/screens/` | The two views, the map and the planner's tabs |
+| `src/theme.ts`, `src/ui.tsx`, `src/icons.tsx` | Colours, type and controls, for Day and Night |
 
 ---
 
 ## Security model
 
-Emergency privilege is a database column an administrator sets. It is **not**
-something a driver can claim.
+Emergency privilege is a database column an administrator sets, not something a
+driver can claim — at either INSERT or UPDATE.
 
-- `vehicles.is_emergency_authorized` is protected by a `BEFORE UPDATE` trigger,
-  because Postgres has no column-level RLS on `UPDATE`. A driver attempting to
-  set it gets `P0001`. An administrator still can: the check is on
-  `current_user`, not on the `role` setting, which would have made the privilege
-  ungrantable.
+- `vehicles.is_emergency_authorized` and `vehicles.vehicle_type` are protected by
+  a `BEFORE INSERT OR UPDATE` trigger (`block_emergency_escalation`), because
+  Postgres has no column-level RLS. A client role (`authenticated`/`anon`) that
+  tries to set the flag, or to set/alter `vehicle_type` to a privileged value
+  (AMBULANCE/POLICE/FIRE), gets `P0001` — whether it inserts a new row or updates
+  an existing one. An operator still grants both through the checked
+  `set_emergency_authorization` function, which runs as the owner and records
+  who granted what. (An earlier version guarded `UPDATE` only, so the flag could
+  be self-granted at INSERT; closed in migration
+  `20261213000026_security_hardening`, with tests on both paths.)
 - `vehicle_positions` has **no emergency column at all**. Status is derived by
-  joining to `vehicles`, so a modified client has nothing to forge.
+  joining to `vehicles`, so a modified client has nothing to forge there.
+- `vehicle_positions.updated_at` is **stamped server-side** by a trigger for
+  client roles, so a phone cannot back- or post-date a fix to dodge the
+  staleness and proximity windows that read it. Buffered offline history keeps
+  its own client timestamps, separately bounded to 12 h.
 - Range checks on latitude, longitude, speed and heading are database
   constraints, not application code.
 - History and violations are written by triggers, so they cannot be skipped by a
   modified client.
 - Alerts are readable only by their addressee or as a broadcast. Only operators
   can send, and only under their own identity.
+- The database-only Edge Functions (`notify`, `signal-dispatch`,
+  `push-receipts`) require a dedicated internal secret as their Bearer and
+  **fail closed** without it — the public anon key alone cannot reach them. See
+  [SECURITY.md](SECURITY.md) for the required `SUTRA_INTERNAL_SECRET` setup.
+- A phone cannot teleport past the proximity windows: a trigger flags any fix
+  whose implied speed from the previous fix is physically impossible
+  (`vehicle_positions.implausible`). It flags rather than drops, so one bad
+  frame never blocks tracking — the cheap, credible answer to "signing proves a
+  key-holder, not a true GPS fix." Detection is measured, not asserted (below).
+- A driver can only acknowledge an alert that is a broadcast or addressed to
+  their vehicle, not any alert against a vehicle they happen to own.
+
+### What this does *not* claim
+
+Being honest about the boundary matters more than overstating it:
+
+- **Authenticated telemetry proves a key-holder, not the truth of a GPS fix.** A
+  phone with a valid session can still report a spoofed position. SUTRA defends
+  against *out-of-range* data with range checks (speed/lat/lng/heading) and
+  flags *physically impossible* jumps (the plausibility trigger above), but it
+  is **not** spoof-proof and does not attest the device. Device attestation is
+  future work.
+- The phone is a **proxy** for the vehicle, not a vehicle sensor.
+- SUTRA is **research/advisory, not enforcement**: a flagged violation is not a
+  legal challan (that needs a VAHAN link and an approved device under the Motor
+  Vehicles Act).
+- User-facing Edge Functions require a valid Supabase JWT; **per-user
+  rate-limiting is not yet implemented** (see [SECURITY.md](SECURITY.md)).
 
 Authorize a vehicle:
 
@@ -205,6 +293,7 @@ the phone and a corridor starts without junctions if both fail.
 | `vehicle_positions` | Live position, one upserted row per vehicle |
 | `position_history` | Append-only track, written by trigger |
 | `violations` | Speeding episodes with where, when and peak speed |
+| `attention_handled` | Up to what moment an operator has dealt with each vehicle, shared by all of them |
 | `alerts`, `alert_receipts` | Operator and system alerts, and when each reached an open app (live in the console) |
 | `corridors`, `corridor_route_points`, `corridor_signals`, `corridor_warnings` | Green corridors: route, simulated junction states, drivers warned |
 | `operators`, `operator_invites` | Who may watch the whole fleet |
@@ -219,7 +308,10 @@ the phone and a corridor starts without junctions if both fail.
 
 Violations are recorded as **episodes**, not per frame: one row per period above
 the limit, keeping the worst speed, closed on dropping 5 km/h under it so
-hovering at the limit does not churn.
+hovering at the limit does not churn. The row keeps the strictest limit it was
+broken against, for the record, and `detail.now_limit` says which one applies
+where the vehicle is now. The console shows that one, and takes speeding from
+these rows rather than comparing speeds with a limit of its own.
 
 Retention runs nightly via `pg_cron`. Open violations are exempt, since an old
 row for a vehicle speeding right now is not stale data.
@@ -234,7 +326,7 @@ row for a vehicle speeding right now is not stale data.
 | Tiles | OpenFreeMap (OpenStreetMap data) | none |
 | Routing | OSRM | none |
 | Geocoding | Photon, Nominatim as fallback | none |
-| Nearest hospital / fire / police | Overpass (OpenStreetMap) | none |
+| Nearest hospital / fire / police | Photon, Overpass as fallback; Google Places if a key is set | none |
 | Traffic signals | Overpass (OpenStreetMap) | none |
 
 Routing and geocoding go through Edge Functions rather than being called
@@ -287,7 +379,25 @@ select vault.create_secret('<anon key>', 'sutra_push_key');
 cd admin-dashboard && python -m http.server 8080
 ```
 
-Deploy with `cd mobile && npx eas deploy --export-dir dashboard-dist`.
+Apply new migrations before deploying a console that uses them. It listens to
+every table it shows on one Realtime channel, and Supabase refuses the whole
+channel if one of them does not exist, so the console would get no live updates.
+
+Deploy it packed, never as it is:
+
+```bash
+cd tools  && npm install && npm run build-console       # writes mobile/console-dist/
+cd mobile && npx eas deploy --export-dir console-dist   # a preview address
+cd mobile && npx eas deploy:alias --prod --id <the preview's id>
+```
+
+The host refuses a visitor after about 110 requests in a few seconds, counting
+everyone behind one address together. Unpacked, one visit is 37 requests, so
+three people on the same Wi-Fi could lock each other out; packed, it is 4.
+
+After `deploy:alias` the live address can keep serving the previous version from
+the host's cache for about three minutes. It is served whole, so nobody gets a
+mix of the two.
 
 Supabase needs to know where auth emails may return to. In
 **Authentication → URL Configuration**, set the site URL to
@@ -334,8 +444,8 @@ npm run apk              # gradlew assembleDebug with ninja parallelism capped
 ## Testing
 
 ```bash
-cd mobile         && npm test && npm run typecheck   # 214 tests
-cd supabase/tests && npm install && npm test         # 434 tests
+cd mobile         && npm test && npm run typecheck   # 378 tests
+cd supabase/tests && npm install && npm test         # 538 tests
 ```
 
 Schema and RLS tests run against **PGlite** — Postgres compiled to WASM, in
@@ -361,9 +471,10 @@ fixed Bengaluru coordinates until a driver in Delhi tapped one and got a
 2,000 km route.
 
 The search widens through 5, 15 and 40 km until something is found, so a rural
-road still gets an answer. If no location fix has arrived yet the chips are
+road still gets an answer. If no location fix has arrived yet the buttons are
 disabled and routing refuses - a guessed origin is what made the wrong route
-look like a working one.
+look like a working one. An answer is kept until the vehicle is a kilometre from
+where it was asked for, then looked up again.
 
 ## Around me
 
@@ -426,10 +537,10 @@ five minutes. Summing every recorded point would count a parked phone's GPS
 wobble as distance: an hour parked became kilometres "driven". It runs as the
 caller, so row-level security decides whose trips come back.
 
-The console's Insights lists a vehicle's trips; any of them replays on the map
-with a moving marker, the speed at each moment, and a pin wherever a rule was
-broken. *Speeding map* draws a heatmap of the last 30 days weighted by how far
-over the limit. Drivers see their own week under *Trips and history*.
+A vehicle's page in the console shows its week hour by hour and lists its trips;
+any of them replays on the map with a moving marker, the speed at each moment,
+and a pin wherever a rule was broken. *Rule-break map* draws a heatmap of the
+last 30 days weighted by how far over the limit. Drivers see their own week under *Trips and history*.
 
 ## Collision warnings
 
@@ -492,8 +603,13 @@ minute by `end_stale_corridors()`, which releases any junction still held.
 ## How often a vehicle reports
 
 A phone's GPS gives about one fix a second, so 1 s is the floor - sending more
-often would repeat the same position. The database takes about 6 ms to process
-one; the limits are the GPS and the mobile network, not the server.
+often would repeat the same position. Processing one fix (the upsert plus the
+per-row safety triggers) is cheap relative to that cadence; the limits are the
+GPS and the mobile network, not the server. The in-process evaluation harness
+([`docs/evaluation-results.md`](docs/evaluation-results.md), run with
+`node tools/evaluate.mjs`) measures a median of ~1.7 ms per upsert through the
+full trigger cascade - on a WASM Postgres, so indicative rather than a
+production benchmark.
 
 | Vehicle | Sends |
 | --- | --- |
@@ -546,8 +662,17 @@ browser. It is updated with every change to the project.
 
 ## Design
 
-Dark, with a single acid-lime accent. The accent marks the live thing — the
-route, the active nav item, the primary action — and nothing decorative uses it.
+The console and the app share one design. Each colour has one meaning, and is
+never used for anything else: red is an emergency vehicle, green a corridor,
+amber a warning, a broken rule or a fault, blue something selected or pressable,
+violet a zone. Each also has words or a shape, so nothing depends on seeing
+colour. Both have a Day and a Night theme, and vehicles are named by their
+number plate everywhere. The reasoning is in
+`docs/superpowers/specs/2026-12-23-redesign-design.md`.
+
+The app follows the phone's theme until the driver picks one. Its typeface
+(Overpass, drawn from highway signs) is built into it, so the first screen
+already has it.
 
 Icon, adaptive layers, splash and favicon are generated from code so the mark
 stays editable:
@@ -579,6 +704,14 @@ Things that cost real time here and are worth knowing:
   hands Realtime each refreshed token (they expire hourly, after which rows are
   silently withheld), and re-reads positions every 15 seconds regardless.
   Treat Realtime as the fast path, never as the only one.
+- **EAS Hosting counts requests, not visitors.** It answers 429 after about 110
+  in a few seconds from one address, and answers 200 with the home page for a
+  file that does not exist. So the console is deployed packed, and a deploy is
+  checked by comparing the files, not the status codes.
+- **PostgREST never returns more than 1,000 rows, and does not say so.** Asking
+  for 5,000 is not an error; the answer is just short. The rule-break map showed
+  1,000 as if they were all of them. `js/pages.js` reads page by page, and a test
+  refuses any `.limit()` above the cap.
 - **The `hidden` attribute is only `display: none` in the UA stylesheet.** Any
   author `display` rule beats it, which silently broke the dashboard's sign-in
   gate: login succeeded and the console rendered underneath it.
@@ -603,6 +736,9 @@ Things that cost real time here and are worth knowing:
   `nearby` uses Google Places first when the server secret
   `GOOGLE_PLACES_KEY` is set (Dashboard → Edge Functions → Secrets), and
   falls back to the free sources without it.
+  On 24 December Photon refused the Edge runtime's connections too, and every
+  lookup failed. The phone now asks Photon itself when the function fails, finds
+  nothing or takes over 3 seconds (`mobile/src/places.ts`).
 - **Android fixes a notification channel's sound on first creation.** Changing
   the beep means a new channel id (`sutra-alerts-v1` → `-v2`).
 - **Functions in `public` are REST endpoints.** Postgres grants EXECUTE to
@@ -617,8 +753,11 @@ Things that cost real time here and are worth knowing:
 
 ## Known limitations
 
-- The mobile app has not been verified on a device by its author; it is
-  validated by tests and as a build artifact.
+- The redesigned app has been opened on one phone, not yet checked on a drive.
+  Otherwise it is checked by tests, as an Android
+  bundle, and with its real screens in a browser, where the map, the panel and
+  the network are stand-ins. GPS, the native map, sound, gestures and keeping
+  the screen on need a phone.
 - `position_history` grows at roughly 1,200–3,600 rows per vehicle-hour. The
   prune keeps 30 days.
 - Public OSRM, Nominatim and Overpass endpoints carry no availability

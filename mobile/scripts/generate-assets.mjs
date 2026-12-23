@@ -18,8 +18,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ASSETS = join(HERE, '..', 'assets');
 
-const CANVAS = [0x0d, 0x0f, 0x0b]; // color.canvas
-const LIME = [0xd7, 0xf9, 0x4a]; // color.accent
+const BLUE = [0x12, 0x57, 0xb8]; // day.blueFill in src/theme.ts
 const WHITE = [0xff, 0xff, 0xff];
 
 // ---------------------------------------------------------------------------
@@ -232,16 +231,16 @@ console.log('Generating assets:');
 
 const SIZE = 1024;
 
-// App icon: full-bleed dark tile with the lime route.
+// App icon: full-bleed blue tile with the white route.
 {
-  const buf = surface(SIZE, CANVAS);
-  drawMark(buf, SIZE, LIME);
+  const buf = surface(SIZE, BLUE);
+  drawMark(buf, SIZE, WHITE);
   write('icon.png', encodePng(SIZE, SIZE, buf));
 }
 
-// Adaptive background: flat canvas colour.
+// Adaptive background: flat blue.
 {
-  const buf = surface(SIZE, CANVAS);
+  const buf = surface(SIZE, BLUE);
   write('android-icon-background.png', encodePng(SIZE, SIZE, buf));
 }
 
@@ -249,7 +248,7 @@ const SIZE = 1024;
 // outer third for some mask shapes, so the mark is scaled to survive it.
 {
   const buf = surface(SIZE, null);
-  drawMark(buf, SIZE, LIME, { scale: 0.62 });
+  drawMark(buf, SIZE, WHITE, { scale: 0.62 });
   write('android-icon-foreground.png', encodePng(SIZE, SIZE, buf));
 }
 
@@ -260,18 +259,21 @@ const SIZE = 1024;
   write('android-icon-monochrome.png', encodePng(SIZE, SIZE, buf));
 }
 
-// Splash mark: transparent, sits on the configured splash background.
-{
+// Splash marks: transparent, one for each theme's splash background.
+for (const [name, rgb] of [
+  ['splash-icon.png', BLUE],
+  ['splash-icon-night.png', WHITE],
+]) {
   const buf = surface(SIZE, null);
-  drawMark(buf, SIZE, LIME, { scale: 0.72 });
-  write('splash-icon.png', encodePng(SIZE, SIZE, buf));
+  drawMark(buf, SIZE, rgb, { scale: 0.72 });
+  write(name, encodePng(SIZE, SIZE, buf));
 }
 
 // Favicon for the web target.
 {
   const small = 64;
-  const buf = surface(small, CANVAS);
-  drawMark(buf, small, LIME, { scale: 0.92 });
+  const buf = surface(small, BLUE);
+  drawMark(buf, small, WHITE, { scale: 0.92 });
   write('favicon.png', encodePng(small, small, buf));
 }
 
