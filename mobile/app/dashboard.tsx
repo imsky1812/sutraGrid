@@ -1,70 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Keyboard,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import * as Location from 'expo-location';
+import { useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Camera, GeoJSONSource, Layer, Map, Marker, UserLocation } from '@maplibre/maplibre-react-native';
 import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { listMyVehicles, Vehicle } from '../src/vehicles';
-import {
-  cadenceFor,
-  setAlertMessage,
-  setDestination,
-  startTelemetry,
-  stopTelemetry,
-} from '../src/telemetry';
-import { fetchRoute } from '../src/directions';
-import {
-  describePoint,
-  findNearestServices,
-  NearestPlace,
-  Place,
-  searchPlaces,
-  ServiceKind,
-} from '../src/places';
-import {
-  acknowledgeAlert,
-  Alert as FleetAlert,
-  CATEGORY_GLYPH,
-  fetchActiveAlerts,
-  subscribeToAlerts,
-} from '../src/alerts';
-import { announceAlert, prepareAlertSound } from '../src/alertSound';
-import { registerForPush } from '../src/push';
-import {
-  CORRIDOR_COLOR,
-  CorridorPlan,
-  CorridorSignal,
-  endCorridor,
-  fetchSignals,
-  nextSignal,
-  planCorridor,
-  progressAlong,
-  SIGNAL_COLOR,
-  SIGNAL_LABEL,
-  startCorridor,
-  watchCorridor,
-} from '../src/corridor';
+import { Destination, stopTelemetry } from '../src/telemetry';
+import { describePoint, ServiceKind } from '../src/places';
+import { CATEGORY_GLYPH } from '../src/alerts';
+import { CORRIDOR_COLOR, SIGNAL_COLOR, SIGNAL_LABEL } from '../src/corridor';
 import { MAP_STYLE_URL, ROUTE_COLOR, ROUTE_WIDTH } from '../src/mapStyle';
 import { describeNeighbour, EMERGENCY_COLOR, Radar } from '../src/Radar';
-import {
-  RADIUS_M,
-  reckon,
-  TrackedNeighbour,
-  watchSurroundings,
-} from '../src/surroundings';
-import { headingFrom, type Point } from '../src/geo';
+import { RADIUS_M, reckon } from '../src/surroundings';
+import { useAround } from '../src/shift/useAround';
+import { useCorridor } from '../src/shift/useCorridor';
+import { useDestination } from '../src/shift/useDestination';
+import { useHere } from '../src/shift/useHere';
+import { useKeyboardSheet } from '../src/shift/useKeyboardSheet';
+import { useNotice } from '../src/shift/useNotice';
+import { useShift } from '../src/shift/useShift';
 import { AccentAction, Badge, Card, Chip, Field, Label, NavBar, PillButton } from '../src/ui';
 import { color, radius, shadow, space, type } from '../src/theme';
-import type { LatLng } from '../src/polyline';
 
 /** Only where the map looks before the first GPS fix. Never a routing origin. */
 const BANGALORE = { latitude: 12.9716, longitude: 77.5946 };
@@ -87,382 +43,29 @@ const NAV_ITEMS = [
   { key: 'around', glyph: '◉', label: 'Around me' },
 ];
 
-/** How often the radar redraws between position updates, in ms. */
-const RADAR_FRAME_MS = 60;
-
 export default function Dashboard() {
   const { vehicleId } = useLocalSearchParams<{ vehicleId: string }>();
 
-  const [vehicle, setVehicle] = useState<Vehicle | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [route, setRoute] = useState<LatLng[]>([]);
-  const [destLat, setDestLat] = useState('');
-  const [destLng, setDestLng] = useState('');
-  const [destName, setDestName] = useState('');
-  const [activePreset, setActivePreset] = useState<string | null>(null);
-  // The nearest hospital, fire station and police station, once looked up.
-  // Cached for the session: they do not move, and the driver does not move far
-  // enough between taps for it to matter.
-  const [services, setServices] = useState<Partial<Record<ServiceKind, NearestPlace>>>({});
-  const [findingService, setFindingService] = useState<ServiceKind | null>(null);
-  // Green corridor, for emergency-authorized vehicles only.
-  const [corridorId, setCorridorId] = useState<string | null>(null);
-  const [corridorPlan, setCorridorPlan] = useState<CorridorPlan | null>(null);
-  const [signals, setSignals] = useState<CorridorSignal[]>([]);
-  const [corridorBusy, setCorridorBusy] = useState(false);
-  // Read by unmount cleanup, which cannot see current state.
-  const corridorRef = useRef<string | null>(null);
-  const [routing, setRouting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pane, setPane] = useState('route');
-  const [alerts, setAlerts] = useState<FleetAlert[]>([]);
+  const { notice, say, clear: clearNotice } = useNotice();
+  const { vehicle, loading, error: shiftError, alerts, dismiss } = useShift(vehicleId);
+  const { here, heading, error: locationError } = useHere();
+  const going = useDestination(here, say, clearNotice);
+  const { destination, route, services, goTo } = going;
+  const corridor = useCorridor(vehicle, here, destination, say, clearNotice);
 
-  // The driver's own position. Routing starts from here rather than from a
-  // hardcoded city centre, which was giving routes from the wrong place.
-  const [here, setHere] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [pane, setPane] = useState('route');
   const [follow, setFollow] = useState(true);
-  // Live surroundings. `heading` is derived rather than read straight from the
-  // sensor, which reports 0 whenever the phone is still.
-  const [neighbours, setNeighbours] = useState<TrackedNeighbour[]>([]);
-  const [myHeading, setMyHeading] = useState(0);
-  const [radarMode, setRadarMode] = useState<'radar' | 'map'>('radar');
-  const [frame, setFrame] = useState(() => Date.now());
-  const lastFix = useRef<Point | null>(null);
   const [query, setQuery] = useState('');
-  const [places, setPlaces] = useState<Place[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [locationError, setLocationError] = useState<string | null>(null);
+  const [radarMode, setRadarMode] = useState<'radar' | 'map'>('radar');
+  const around = useAround(vehicle, pane === 'around', radarMode === 'radar');
+  const { neighbours, frame } = around;
 
   const sheetRef = useRef<BottomSheet>(null);
   const snapPoints = useMemo(() => ['30%', '82%'], []);
+  const { typing, onSheetChange } = useKeyboardSheet(sheetRef);
   // The app draws edge to edge, under the status and navigation bars, so every
   // offset from a screen edge has to include them.
   const insets = useSafeAreaInsets();
-
-  // Android no longer shrinks the window for the keyboard when drawing edge to
-  // edge, so the sheet's fields sat underneath it. While typing, the sheet
-  // opens to the top and drops its header and tabs, which puts the field near
-  // the top of the screen: above the keyboard on any phone.
-  const [typing, setTyping] = useState(false);
-  const sheetIndex = useRef(0);
-  const indexBeforeTyping = useRef(0);
-
-  useEffect(() => {
-    const shown = Keyboard.addListener('keyboardDidShow', () => {
-      indexBeforeTyping.current = sheetIndex.current;
-      setTyping(true);
-      sheetRef.current?.snapToIndex(1);
-    });
-    const hidden = Keyboard.addListener('keyboardDidHide', () => {
-      setTyping(false);
-      sheetRef.current?.snapToIndex(indexBeforeTyping.current);
-    });
-    return () => {
-      shown.remove();
-      hidden.remove();
-    };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    let unsubscribeAlerts: (() => void) | null = null;
-
-    (async () => {
-      try {
-        const vehicles = await listMyVehicles();
-        const found = vehicles.find((v) => v.id === vehicleId) ?? null;
-        if (!active) return;
-
-        if (!found) {
-          // RLS means the list only ever holds this user's vehicles, so a miss
-          // is a bad id rather than a permissions problem.
-          setError('Vehicle not found. It may belong to another account.');
-          setLoading(false);
-          return;
-        }
-
-        setVehicle(found);
-        setLoading(false);
-
-        // Existing alerts first, so a driver opening mid-shift sees what is
-        // already in force rather than only what arrives next.
-        fetchActiveAlerts(found.id)
-          .then((current) => {
-            if (active) setAlerts(current);
-          })
-          .catch(() => {});
-
-        unsubscribeAlerts = subscribeToAlerts(found.id, (alert) => {
-          if (!active) return;
-          setAlerts((current) => [alert, ...current.filter((a) => a.id !== alert.id)]);
-          // Only new alerts beep. Ones already in force at launch were
-          // fetched above and are shown quietly.
-          void announceAlert(alert);
-          acknowledgeAlert(alert.id, found.id).catch(() => {});
-        });
-
-        // Before telemetry, so the notification prompt comes up while the
-        // driver is still looking at the screen rather than mid-drive.
-        await prepareAlertSound();
-        // So an alert still reaches this phone once the app is closed. Not
-        // awaited: it is a network round trip the shift should not wait on,
-        // and it reports its own failures.
-        void registerForPush(found.id);
-        await startTelemetry(found);
-      } catch (e) {
-        if (active) {
-          setError((e as Error).message);
-          setLoading(false);
-        }
-      }
-    })();
-
-    // Permission has to be granted before any position call, and this used to
-    // run before startTelemetry requested it - so the watch was rejected and the
-    // rejection swallowed, leaving the map stuck on the fallback city forever.
-    let positionWatch: Location.LocationSubscription | null = null;
-
-    (async () => {
-      try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== 'granted') {
-          if (active) setLocationError('Location permission denied, so the map cannot follow you.');
-          return;
-        }
-        if (!active) return;
-
-        // One immediate fix, because watchPositionAsync only reports on the
-        // next update and the map would otherwise sit on the fallback until the
-        // driver moved.
-        const first = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        });
-        if (!active) return;
-        lastFix.current = [first.coords.latitude, first.coords.longitude];
-        setHere({ latitude: first.coords.latitude, longitude: first.coords.longitude });
-
-        const sub = await Location.watchPositionAsync(
-          { accuracy: Location.Accuracy.Balanced, timeInterval: 4000, distanceInterval: 10 },
-          (loc) => {
-            if (!active) return;
-            const point: Point = [loc.coords.latitude, loc.coords.longitude];
-            // The radar rotates to this, so a wrong value spins the whole view.
-            setMyHeading((last) =>
-              headingFrom(
-                loc.coords.heading,
-                Math.max(0, (loc.coords.speed ?? 0) * 3.6),
-                lastFix.current,
-                point,
-                last,
-              ),
-            );
-            lastFix.current = point;
-            setHere({ latitude: point[0], longitude: point[1] });
-          },
-        );
-        positionWatch = sub;
-        if (!active) sub.remove();
-      } catch (e) {
-        // Reported rather than swallowed: silence here is what hid the bug.
-        if (active) setLocationError((e as Error)?.message ?? 'Could not read your location.');
-      }
-    })();
-
-    return () => {
-      active = false;
-      positionWatch?.remove();
-      unsubscribeAlerts?.();
-      // A corridor with nobody driving it would keep warning drivers about an
-      // ambulance that is not coming.
-      if (corridorRef.current) endCorridor(corridorRef.current).catch(() => {});
-      // The foreground service must not outlive the screen that started it.
-      stopTelemetry();
-    };
-  }, [vehicleId]);
-
-  // Follow the live corridor: signal transitions, and the database ending it
-  // on arrival.
-  useEffect(() => {
-    if (!corridorId) return;
-    let active = true;
-    fetchSignals(corridorId)
-      .then((current) => {
-        if (active) setSignals(current);
-      })
-      .catch(() => {});
-    const unwatch = watchCorridor(
-      corridorId,
-      (changed) => {
-        if (active) setSignals((current) => current.map((s) => (s.id === changed.id ? changed : s)));
-      },
-      () => {
-        if (active) closeCorridor('Arrived. Green corridor closed.');
-      },
-    );
-    return () => {
-      active = false;
-      unwatch();
-    };
-  }, [corridorId]);
-
-  // Poll the vehicles around this one, but only while the driver is looking at
-  // them. It is a request every second or two, and nothing else on the screen
-  // uses the answer.
-  useEffect(() => {
-    if (pane !== 'around' || !vehicle) return;
-
-    const stop = watchSurroundings(
-      vehicle.id,
-      cadenceFor(vehicle.is_emergency_authorized),
-      setNeighbours,
-      // A dropped request on a moving phone is ordinary, and the loop keeps
-      // going, so this must not clear the screen or shout.
-      (message) => setLocationError(message),
-    );
-    return () => {
-      stop();
-      setNeighbours([]);
-    };
-  }, [pane, vehicle]);
-
-  // The clock the radar is drawn against. Positions arrive every one to three
-  // seconds; this is what carries the icons smoothly in between.
-  useEffect(() => {
-    if (pane !== 'around' || radarMode !== 'radar') return;
-    const timer = setInterval(() => setFrame(Date.now()), RADAR_FRAME_MS);
-    return () => clearInterval(timer);
-  }, [pane, radarMode]);
-
-  const applyDestination = useCallback(
-    async (target: { latitude: number; longitude: number; name: string }, presetKey?: string) => {
-      setError(null);
-      setRouting(true);
-      setActivePreset(presetKey ?? null);
-      setDestination(target);
-      setDestLat(String(target.latitude));
-      setDestLng(String(target.longitude));
-      setDestName(target.name);
-
-      // No fallback origin. Routing from a guessed city centre is how a
-      // destination two thousand kilometres away looked like a working route.
-      if (!here) {
-        setRoute([]);
-        setRouting(false);
-        return setError('Waiting for your location before planning a route.');
-      }
-
-      try {
-        setRoute(await fetchRoute(here, target));
-      } catch (e) {
-        setRoute([]);
-        setError((e as Error).message);
-      } finally {
-        setRouting(false);
-      }
-    },
-    [here],
-  );
-
-  /** Route to the nearest hospital, fire station or police station. */
-  async function goToNearest(kind: ServiceKind) {
-    setError(null);
-    if (!here) return setError('Waiting for your location before finding the nearest one.');
-
-    const known = services[kind];
-    if (known) return applyDestination(known, kind);
-
-    setFindingService(kind);
-    try {
-      const found = await findNearestServices(kind, here);
-      if (found.length === 0) {
-        return setError('Nothing of that kind is mapped near you. Try searching by name.');
-      }
-      setServices((current) => ({ ...current, [kind]: found[0] }));
-      await applyDestination(found[0], kind);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setFindingService(null);
-    }
-  }
-
-  async function runSearch() {
-    setError(null);
-    setSearching(true);
-    try {
-      setPlaces(await searchPlaces(query, here ?? undefined));
-    } catch (e) {
-      setPlaces([]);
-      setError((e as Error).message);
-    } finally {
-      setSearching(false);
-    }
-  }
-
-  function applyTypedDestination() {
-    const latitude = Number(destLat);
-    const longitude = Number(destLng);
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-      return setError('Enter a valid latitude and longitude.');
-    }
-    applyDestination({ latitude, longitude, name: destName || 'Custom destination' });
-  }
-
-  function clearRoute() {
-    setRoute([]);
-    setDestLat('');
-    setDestLng('');
-    setDestName('');
-    setActivePreset(null);
-    setDestination(null);
-  }
-
-  function closeCorridor(note?: string) {
-    corridorRef.current = null;
-    setCorridorId(null);
-    setCorridorPlan(null);
-    setSignals([]);
-    setAlertMessage(null);
-    if (note) setError(note);
-  }
-
-  async function openCorridor() {
-    if (!vehicle || !hasDestination) return;
-    setError(null);
-    if (!here) return setError('Waiting for your location before opening a corridor.');
-
-    setCorridorBusy(true);
-    try {
-      const destination = { latitude: Number(destLat), longitude: Number(destLng) };
-      const plan = await planCorridor(here, destination);
-      const id = await startCorridor(vehicle.id, destName || 'Destination', plan);
-      corridorRef.current = id;
-      setCorridorPlan(plan);
-      setCorridorId(id);
-      // Shown next to this vehicle on the operator's map.
-      setAlertMessage(`Green corridor to ${destName || 'destination'}`);
-      if (!plan.signalsAvailable) {
-        setError('Junction lookup is unavailable right now. Drivers ahead are still being warned.');
-      }
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setCorridorBusy(false);
-    }
-  }
-
-  async function stopCorridor() {
-    if (!corridorId) return;
-    setCorridorBusy(true);
-    try {
-      await endCorridor(corridorId);
-      closeCorridor();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setCorridorBusy(false);
-    }
-  }
 
   if (loading) {
     return (
@@ -475,15 +78,13 @@ export default function Dashboard() {
   if (!vehicle) {
     return (
       <View style={[styles.screen, styles.centre, { padding: space.xl, gap: space.lg }]}>
-        <Text style={styles.error}>{error ?? 'Vehicle not found.'}</Text>
+        <Text style={styles.error}>{shiftError ?? 'Vehicle not found.'}</Text>
         <PillButton label="Back to vehicles" onPress={() => router.replace('/vehicle-setup')} />
       </View>
     );
   }
 
-  const hasDestination = destLat !== '' && destLng !== '';
-  const progress = corridorPlan && here ? progressAlong(corridorPlan.route, here) : 0;
-  const upcoming = corridorId ? nextSignal(signals, progress) : null;
+  const upcoming = corridor.next;
 
   return (
     <View style={styles.screen}>
@@ -501,7 +102,7 @@ export default function Dashboard() {
           const [longitude, latitude] = coords;
           setFollow(false);
           describePoint(latitude, longitude).then((name) =>
-            applyDestination({ latitude, longitude, name }),
+            goTo({ latitude, longitude, name }),
           );
         }}
       >
@@ -528,7 +129,7 @@ export default function Dashboard() {
             GeoJSON is lon,lat — the reverse of the order used elsewhere here. */}
         {/* A live corridor replaces the plain route: its geometry is the one the
             database is warning drivers along. */}
-        {corridorPlan ? (
+        {corridor.plan ? (
           <GeoJSONSource
             id="corridor"
             data={{
@@ -536,7 +137,7 @@ export default function Dashboard() {
               properties: {},
               geometry: {
                 type: 'LineString',
-                coordinates: corridorPlan.route.map(([lat, lng]) => [lng, lat]),
+                coordinates: corridor.plan.route.map(([lat, lng]) => [lng, lat]),
               },
             }}
           >
@@ -555,15 +156,15 @@ export default function Dashboard() {
           </GeoJSONSource>
         ) : null}
 
-        {corridorId
-          ? signals.map((signal) => (
+        {corridor.id
+          ? corridor.signals.map((signal) => (
               <Marker key={signal.id} id={`signal-${signal.id}`} lngLat={[signal.lng, signal.lat]}>
                 <View style={[styles.signalDot, { backgroundColor: SIGNAL_COLOR[signal.state] }]} />
               </Marker>
             ))
           : null}
 
-        {!corridorPlan && route.length > 1 && (
+        {!corridor.plan && route.length > 1 && (
           <GeoJSONSource
             id="route"
             data={{
@@ -603,17 +204,17 @@ export default function Dashboard() {
             })
           : null}
 
-        {hasDestination && (
-          <Marker id="destination" lngLat={[Number(destLng), Number(destLat)]}>
+        {destination && (
+          <Marker id="destination" lngLat={[destination.longitude, destination.latitude]}>
             <View style={styles.destinationPin} />
           </Marker>
         )}
       </Map>
 
       {/* Alerts from traffic control, and the corridor strip when one is live. */}
-      {(alerts.length > 0 || corridorId) && (
+      {(alerts.length > 0 || corridor.id) && (
         <View style={[styles.alertStack, { top: insets.top + TOP_BAR_CLEARANCE }]}>
-          {corridorId ? (
+          {corridor.id ? (
             <View style={styles.corridorStrip}>
               <View
                 style={[
@@ -626,7 +227,7 @@ export default function Dashboard() {
                 <Text style={styles.alertText}>
                   {upcoming
                     ? `Next junction ${formatDistance(upcoming.distanceM)} · ${SIGNAL_LABEL[upcoming.signal.state]}`
-                    : signals.length > 0
+                    : corridor.signals.length > 0
                       ? 'All junctions cleared'
                       : 'Warning drivers ahead of you'}
                 </Text>
@@ -650,7 +251,7 @@ export default function Dashboard() {
               <AccentAction
                 glyph="✕"
                 label="Dismiss alert"
-                onPress={() => setAlerts((current) => current.filter((a) => a.id !== alert.id))}
+                onPress={() => dismiss(alert.id)}
               />
             </View>
           ))}
@@ -690,9 +291,7 @@ export default function Dashboard() {
         index={0}
         snapPoints={snapPoints}
         topInset={insets.top}
-        onChange={(index) => {
-          sheetIndex.current = index;
-        }}
+        onChange={onSheetChange}
         // Matches the window mode Expo sets. The default, adjustPan, would tell
         // the sheet the window pans, which it does not.
         android_keyboardInputMode="adjustResize"
@@ -712,7 +311,7 @@ export default function Dashboard() {
                 <Badge label={vehicle.vehicle_type} />
               )}
               <Text style={styles.sheetTitle}>
-                {destName || 'No destination set'}
+                {destination?.name || 'No destination set'}
               </Text>
               <Text style={type.muted}>
                 {route.length > 0
@@ -726,8 +325,13 @@ export default function Dashboard() {
 
           {typing ? null : <NavBar items={NAV_ITEMS} activeKey={pane} onSelect={setPane} />}
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-          {locationError ? <Text style={styles.error}>{locationError}</Text> : null}
+          {[shiftError, notice?.text, locationError, around.error].map((text) =>
+            text ? (
+              <Text key={text} style={styles.error}>
+                {text}
+              </Text>
+            ) : null,
+          )}
 
           {pane === 'route' ? (
             <View style={styles.pane}>
@@ -739,24 +343,23 @@ export default function Dashboard() {
                   value={query}
                   onChangeText={setQuery}
                   returnKeyType="search"
-                  onSubmitEditing={runSearch}
+                  onSubmitEditing={() => going.search(query)}
                 />
                 <PillButton
-                  label={searching ? '…' : 'Find'}
-                  busy={searching}
-                  onPress={runSearch}
+                  label={going.searching ? '…' : 'Find'}
+                  busy={going.searching}
+                  onPress={() => going.search(query)}
                 />
               </View>
 
-              {places.map((place) => (
+              {going.places.map((place) => (
                 <Pressable
                   key={`${place.latitude},${place.longitude}`}
                   style={styles.result}
                   onPress={() => {
-                    setPlaces([]);
                     setQuery('');
                     setFollow(false);
-                    applyDestination(place);
+                    void goTo(place);
                   }}
                 >
                   <Text style={styles.resultName} numberOfLines={2}>
@@ -776,15 +379,15 @@ export default function Dashboard() {
                       key={s.key}
                       glyph={s.glyph}
                       label={
-                        findingService === s.key
+                        going.finding === s.key
                           ? 'Finding…'
                           : found
                             ? `${found.name.split(',')[0]} · ${formatDistance(found.distanceMeters)}`
                             : s.label
                       }
-                      selected={activePreset === s.key}
-                      disabled={!here || findingService !== null}
-                      onPress={() => goToNearest(s.key)}
+                      selected={going.preset === s.key}
+                      disabled={!here || going.finding !== null}
+                      onPress={() => going.goToNearest(s.key)}
                     />
                   );
                 })}
@@ -793,39 +396,20 @@ export default function Dashboard() {
                 <Text style={type.muted}>Waiting for your location to find these.</Text>
               )}
 
-              {routing ? <Text style={type.muted}>Finding a route…</Text> : null}
-              {hasDestination ? (
-                <PillButton label="Clear route" variant="surface" onPress={clearRoute} />
+              {going.routing ? <Text style={type.muted}>Finding a route…</Text> : null}
+              {destination ? (
+                <PillButton label="Clear route" variant="surface" onPress={going.clear} />
               ) : null}
             </View>
           ) : null}
 
           {pane === 'manual' ? (
-            <View style={styles.pane}>
-              <Label>Coordinates</Label>
-              <View style={styles.row}>
-                <Field
-                  style={styles.flex}
-                  placeholder="Latitude"
-                  keyboardType="numeric"
-                  value={destLat}
-                  onChangeText={setDestLat}
-                />
-                <Field
-                  style={styles.flex}
-                  placeholder="Longitude"
-                  keyboardType="numeric"
-                  value={destLng}
-                  onChangeText={setDestLng}
-                />
-              </View>
-              <PillButton
-                label="Set destination"
-                glyph="✦"
-                busy={routing}
-                onPress={applyTypedDestination}
-              />
-            </View>
+            <Coordinates
+              key={destination ? `${destination.latitude},${destination.longitude}` : 'none'}
+              destination={destination}
+              busy={going.routing}
+              onSet={going.goToTyped}
+            />
           ) : null}
 
           {pane === 'alert' ? (
@@ -840,18 +424,18 @@ export default function Dashboard() {
                     authorized.
                   </Text>
                 </Card>
-              ) : corridorId ? (
+              ) : corridor.id ? (
                 <>
                   <Label>Junctions on your route</Label>
-                  {signals.length === 0 ? (
+                  {corridor.signals.length === 0 ? (
                     <Text style={type.muted}>No mapped signals on this route.</Text>
                   ) : (
-                    signals.map((signal) => (
+                    corridor.signals.map((signal) => (
                       <View key={signal.id} style={styles.signalRow}>
                         <View style={[styles.signalDot, { backgroundColor: SIGNAL_COLOR[signal.state] }]} />
                         <Text style={styles.resultName}>Junction {signal.seq}</Text>
                         <Text style={[type.muted, styles.flex]}>
-                          {formatDistance(Math.max(0, signal.along_m - progress))}
+                          {formatDistance(Math.max(0, signal.along_m - corridor.progress))}
                         </Text>
                         <Text style={styles.resultName}>{SIGNAL_LABEL[signal.state]}</Text>
                       </View>
@@ -864,23 +448,23 @@ export default function Dashboard() {
                   <PillButton
                     label="End green corridor"
                     variant="danger"
-                    busy={corridorBusy}
-                    onPress={stopCorridor}
+                    busy={corridor.busy}
+                    onPress={corridor.end}
                   />
                 </>
               ) : (
                 <>
                   <Label>Green corridor</Label>
                   <Text style={type.muted}>
-                    {hasDestination
-                      ? `Fastest route to ${destName || 'your destination'}. Drivers ahead are alerted to give way, and the junctions on the way are shown.`
+                    {destination
+                      ? `Fastest route to ${destination.name || 'your destination'}. Drivers ahead are alerted to give way, and the junctions on the way are shown.`
                       : 'Set a destination in Route first.'}
                   </Text>
                   <PillButton
                     label="Start green corridor"
                     glyph="✦"
-                    busy={corridorBusy}
-                    onPress={hasDestination ? openCorridor : () => setPane('route')}
+                    busy={corridor.busy}
+                    onPress={destination ? corridor.open : () => setPane('route')}
                   />
                 </>
               )}
@@ -907,7 +491,7 @@ export default function Dashboard() {
               {radarMode === 'radar' ? (
                 <Radar
                   here={here ? [here.latitude, here.longitude] : null}
-                  heading={myHeading}
+                  heading={heading}
                   neighbours={neighbours}
                   rangeM={RADIUS_M}
                   now={frame}
@@ -928,7 +512,7 @@ export default function Dashboard() {
                       <View key={n.ref} style={styles.result}>
                         <Text style={styles.resultName}>
                           {n.is_emergency ? `${n.vehicle_type} · ` : ''}
-                          {describeNeighbour([here.latitude, here.longitude], myHeading, n, frame)}
+                          {describeNeighbour([here.latitude, here.longitude], heading, n, frame)}
                           {n.warned ? ' · giving way' : ''}
                         </Text>
                       </View>
@@ -947,6 +531,43 @@ export default function Dashboard() {
           ) : null}
         </BottomSheetScrollView>
       </BottomSheet>
+    </View>
+  );
+}
+
+/** A destination typed as numbers, starting from the current one. */
+function Coordinates({
+  destination,
+  busy,
+  onSet,
+}: {
+  destination: Destination | null;
+  busy: boolean;
+  onSet: (lat: string, lng: string, name?: string) => void;
+}) {
+  const [lat, setLat] = useState(destination ? String(destination.latitude) : '');
+  const [lng, setLng] = useState(destination ? String(destination.longitude) : '');
+
+  return (
+    <View style={styles.pane}>
+      <Label>Coordinates</Label>
+      <View style={styles.row}>
+        <Field
+          style={styles.flex}
+          placeholder="Latitude"
+          keyboardType="numeric"
+          value={lat}
+          onChangeText={setLat}
+        />
+        <Field
+          style={styles.flex}
+          placeholder="Longitude"
+          keyboardType="numeric"
+          value={lng}
+          onChangeText={setLng}
+        />
+      </View>
+      <PillButton label="Set destination" glyph="✦" busy={busy} onPress={() => onSet(lat, lng)} />
     </View>
   );
 }
