@@ -273,11 +273,11 @@ describe('Corridor', () => {
 });
 
 describe('Around me', () => {
-  const near = { ref: 'a', lat: 12.9716, lng: 77.59, speed: 36, heading: 0, vehicle_type: 'AMBULANCE', is_emergency: true, warned: true, seenAt: Date.now() };
+  const near = { ref: 'a', lat: 12.9716, lng: 77.59, speed: 36, heading: 0, vehicle_type: 'AMBULANCE', is_emergency: true, warned: true };
 
   it('names each vehicle and says when it is giving way', async () => {
     await render(
-      <AroundMe here={HERE} heading={0} neighbours={[near]} mode="map" onMode={jest.fn()} />,
+      <AroundMe here={HERE} heading={0} neighbours={[{ ...near, seenAt: Date.now() }]} mode="map" onMode={jest.fn()} />,
     );
     expect(screen.getByText('Ambulance, giving way')).toBeTruthy();
     expect(screen.getByText(/^1\d\d m ahead at 36 km\/h$/)).toBeTruthy();
