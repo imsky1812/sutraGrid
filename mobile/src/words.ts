@@ -4,11 +4,9 @@ export function distanceWords(metres: number): string {
   return metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres)} m`;
 }
 
-/** What telemetry.ts does, in the driver's words. */
+/** What telemetry.ts does during a shift, in short. Slow or parked is less often. */
 export function reportingWords(isEmergencyAuthorized: boolean): string {
-  return isEmergencyAuthorized
-    ? 'During a shift your position is sent every second.'
-    : 'During a shift your position is sent every second on the move, and less often in slow traffic or when parked.';
+  return `Position sent every second${isEmergencyAuthorized ? '' : ' while moving'}`;
 }
 
 const VEHICLES: Record<string, string> = {

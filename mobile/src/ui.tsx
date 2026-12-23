@@ -33,6 +33,7 @@ export function Txt({
 
 export function Button({
   label,
+  name = label,
   onPress,
   kind = 'main',
   size = 'normal',
@@ -42,6 +43,8 @@ export function Button({
   style,
 }: {
   label: string;
+  /** Said by a screen reader when the visible words are too short on their own. */
+  name?: string;
   onPress: () => void;
   /** main: the way forward. plain: anything else. corridor: opens a corridor. */
   kind?: 'main' | 'plain' | 'corridor';
@@ -59,7 +62,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={name}
       accessibilityState={{ disabled: off, busy }}
       disabled={off}
       onPress={onPress}
@@ -119,10 +122,12 @@ export function IconButton({
 /** Words that can be pressed, where a button would shout. */
 export function Link({
   label,
+  name = label,
   onPress,
   style,
 }: {
   label: string;
+  name?: string;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -130,6 +135,7 @@ export function Link({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={name}
       onPress={onPress}
       style={({ pressed }) => [styles.link, pressed && styles.pressed, style]}
     >
