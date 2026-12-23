@@ -100,6 +100,33 @@ against the real schema, because nothing else would notice a misspelled column.
 
 ---
 
+## The driver app
+
+A shift has two views, and the vehicle's speed chooses between them. Above
+10 km/h the **driving view** opens: the map, the speed, at most one warning at a
+time, and one large button. After 20 seconds at rest the **planner** comes back
+with four tabs: *Go to*, *Corridor*, *Around me* and *Settings*. Either can be
+opened by hand. The screen stays on while driving.
+
+The large button does whatever matters most: dismiss the warning, end the
+corridor, open one, or open the planner. For 0.6 seconds after it changes it
+ignores a press, so a finger already on its way does nothing it did not mean.
+Ending a corridor takes a second press.
+
+The speed is the phone's, and it says "No GPS" rather than showing a number
+older than 5 seconds. Android passes an unknown speed on as 0, so a 0 that no
+car could have braked to is not believed.
+
+| In `mobile/` | What it holds |
+| --- | --- |
+| `app/` | The routes: sign-in, vehicles, the shift, trips and history |
+| `src/driving/` | What to show: which view, which warning, what the button does. No screen needed |
+| `src/shift/` | What a shift does: reporting, alerts, position, destination, corridor |
+| `src/screens/` | The two views, the map and the planner's tabs |
+| `src/theme.ts`, `src/ui.tsx`, `src/icons.tsx` | Colours, type and controls, for Day and Night |
+
+---
+
 ## Security model
 
 Emergency privilege is a database column an administrator sets, not something a
@@ -417,7 +444,7 @@ npm run apk              # gradlew assembleDebug with ninja parallelism capped
 ## Testing
 
 ```bash
-cd mobile         && npm test && npm run typecheck   # 214 tests
+cd mobile         && npm test && npm run typecheck   # 370 tests
 cd supabase/tests && npm install && npm test         # 538 tests
 ```
 
@@ -444,9 +471,10 @@ fixed Bengaluru coordinates until a driver in Delhi tapped one and got a
 2,000 km route.
 
 The search widens through 5, 15 and 40 km until something is found, so a rural
-road still gets an answer. If no location fix has arrived yet the chips are
+road still gets an answer. If no location fix has arrived yet the buttons are
 disabled and routing refuses - a guessed origin is what made the wrong route
-look like a working one.
+look like a working one. An answer is kept until the vehicle is a kilometre from
+where it was asked for, then looked up again.
 
 ## Around me
 
@@ -634,16 +662,17 @@ browser. It is updated with every change to the project.
 
 ## Design
 
-**The console** gives each colour one meaning, and never uses it for anything
-else: red is an emergency vehicle, green a corridor, amber a broken rule or a
-fault, blue something selected or pressable, violet a zone. Each also has words
-or a shape, so nothing depends on seeing colour. It has a Day and a Night theme,
-and vehicles are named by their number plate everywhere. The reasoning is in
+The console and the app share one design. Each colour has one meaning, and is
+never used for anything else: red is an emergency vehicle, green a corridor,
+amber a warning, a broken rule or a fault, blue something selected or pressable,
+violet a zone. Each also has words or a shape, so nothing depends on seeing
+colour. Both have a Day and a Night theme, and vehicles are named by their
+number plate everywhere. The reasoning is in
 `docs/superpowers/specs/2026-12-23-redesign-design.md`.
 
-**The app** is dark, with a single acid-lime accent. The accent marks the live
-thing — the route, the active nav item, the primary action — and nothing
-decorative uses it.
+The app follows the phone's theme until the driver picks one. Its typeface
+(Overpass, drawn from highway signs) is built into it, so the first screen
+already has it.
 
 Icon, adaptive layers, splash and favicon are generated from code so the mark
 stays editable:
@@ -721,8 +750,10 @@ Things that cost real time here and are worth knowing:
 
 ## Known limitations
 
-- The mobile app has not been verified on a device by its author; it is
-  validated by tests and as a build artifact.
+- No phone has run the redesigned app yet. It is checked by tests, as an Android
+  bundle, and with its real screens in a browser, where the map, the panel and
+  the network are stand-ins. GPS, the native map, sound, gestures and keeping
+  the screen on need a phone.
 - `position_history` grows at roughly 1,200–3,600 rows per vehicle-hour. The
   prune keeps 30 days.
 - Public OSRM, Nominatim and Overpass endpoints carry no availability
