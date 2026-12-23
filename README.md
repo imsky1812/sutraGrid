@@ -16,6 +16,7 @@ history if ever needed.
 **Live**
 
 - Dashboard — https://sutra-control.expo.app
+- Demo, no account — https://sutra-control.expo.app/?demo
 - Supabase project — `ytqpjxpzhgintwpbujcy`
 - Android APK — built via EAS, see *Setup*
 
@@ -338,6 +339,16 @@ Only the deployed URL is currently listed. A password reset started from a
 locally served copy therefore lands on the deployed dashboard rather than
 `localhost`. That still completes the reset; add `http://localhost:8080` to the
 list if you would rather it come back to the local copy.
+
+#### The public demo
+
+`?demo` runs the same console on a made-up fleet. `admin-dashboard/demo.js`
+stands in for the Supabase client: the real client is never created, there is
+no account behind it, and changes live in that tab until reload. It is not a
+shared operator login on purpose, since an operator can read the whole fleet
+and send alerts. Plates use RTO code 00, which is never issued.
+`supabase/tests/demo.test.mjs` covers it, and `tools/make-demo-routes.mjs`
+regenerates the roads it drives (© OpenStreetMap contributors).
 
 ### 4. Android app
 

@@ -159,6 +159,14 @@ textarea.field, textarea.field-sm { resize: vertical; line-height: 1.5; }
 
 .sidebar-head { display: flex; align-items: center; justify-content: space-between; }
 
+/* The public demo (?demo). */
+.demo-link { text-align: center; text-decoration: none; }
+.demo-note {
+  font-size: 12px; line-height: 1.45; color: var(--muted);
+  border: 1px dashed rgba(215, 249, 74, 0.45); border-radius: 12px; padding: 8px 11px;
+}
+.demo-note strong { color: var(--accent); }
+
 .icon-btn {
   width: 34px; height: 34px; flex: 0 0 34px; border-radius: var(--r-pill);
   background: var(--surface-high); border: 1px solid var(--line);
@@ -644,6 +652,8 @@ textarea.field-sm { min-height: 84px; }
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: 46% minmax(0, 1fr); padding: 8px; gap: 8px; }
   .sidebar, .map-wrap { min-width: 0; min-height: 0; }
   .sidebar { padding: 14px; gap: 10px; }
+  .demo-note { padding: 5px 10px; }
+  .demo-note span { display: none; }
   .filters { flex-wrap: wrap; gap: 8px 18px; }
   .log { max-height: 96px; }
   /* One row that scrolls sideways: it never wraps over the map, and its height
