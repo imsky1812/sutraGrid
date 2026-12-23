@@ -151,6 +151,66 @@ test('the flag still cannot be changed by a direct update', async () => {
   );
 });
 
+// The UPDATE guard was never the whole story: a driver could sidestep it by
+// setting the flag at INSERT instead, since the old trigger fired on UPDATE
+// only. start_corridor trusts this flag, so the INSERT path has to be closed
+// too.
+test('a driver cannot self-authorize a new vehicle at INSERT', async () => {
+  const db = await setup();
+  await asUser(db, DRIVER, () =>
+    rejects(
+      () =>
+        db.query(
+          `insert into public.vehicles (owner, vehicle_number, driver_name, is_emergency_authorized)
+           values ($1, 'UP 32 X 0001', 'Driver', true)`,
+          [DRIVER],
+        ),
+      { code: 'P0001' },
+    ),
+  );
+});
+
+// vehicle_type is shown to neighbours on the radar, so a civilian must not be
+// able to label themselves an ambulance, at INSERT or by a later update.
+test('a driver cannot create a privileged vehicle_type at INSERT', async () => {
+  const db = await setup();
+  await asUser(db, DRIVER, () =>
+    rejects(
+      () =>
+        db.query(
+          `insert into public.vehicles (owner, vehicle_number, driver_name, vehicle_type)
+           values ($1, 'UP 32 X 0002', 'Driver', 'AMBULANCE')`,
+          [DRIVER],
+        ),
+      { code: 'P0001' },
+    ),
+  );
+});
+
+test('a driver cannot change their vehicle_type by a direct update', async () => {
+  const db = await setup();
+  await asUser(db, DRIVER, () =>
+    rejects(
+      () => db.query(`update public.vehicles set vehicle_type = 'AMBULANCE' where id = $1`, [VEH]),
+      { code: 'P0001' },
+    ),
+  );
+  assert.equal((await vehicle(db)).vehicle_type, 'NORMAL');
+});
+
+// The guard must not block the ordinary case: a driver registering a normal
+// vehicle for themselves.
+test('a driver can still register an ordinary vehicle', async () => {
+  const db = await setup();
+  await asUser(db, DRIVER, async () => {
+    await db.query(
+      `insert into public.vehicles (owner, vehicle_number, driver_name)
+       values ($1, 'UP 32 X 0003', 'Driver')`,
+      [DRIVER],
+    );
+  });
+});
+
 test('anonymous visitors cannot reach the RPC', async () => {
   const db = await setup();
   const { rows } = await db.query(

@@ -20,6 +20,9 @@ Deno.serve((req: Request) =>
   handler(req, {
     supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
     serviceKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    // Must equal the Vault secret the database sends as the Bearer
+    // (sutra_push_key). A fresh random value, NOT the anon key.
+    internalSecret: Deno.env.get('SUTRA_INTERNAL_SECRET'),
     adapterUrl: Deno.env.get('SIGNAL_ADAPTER_URL'),
     adapterSecret: Deno.env.get('SIGNAL_ADAPTER_SECRET'),
     maxHoldSeconds: Number(Deno.env.get('SIGNAL_MAX_HOLD_SECONDS') ?? 120),

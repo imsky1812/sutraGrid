@@ -3,8 +3,10 @@
 // Called by the database (through pg_net) whenever an alert is inserted. It
 // takes only an alert id and trusts nothing else in the request: the alert, its
 // text and its recipients all come from claim_alert_push, which also marks the
-// alert as handled so a repeated call sends nothing. That is what makes it safe
-// for this function to be reachable with the public anon key.
+// alert as handled so a repeated call sends nothing. Idempotency limits the
+// blast radius but is not the access control: the request must carry a
+// dedicated internal secret as its Bearer (see Deps.internalSecret), so the
+// public anon key alone cannot reach it.
 //
 // Like the other functions, this file has no Deno globals so it can be unit
 // tested under Node; index.ts is the wiring.
@@ -15,10 +17,32 @@ export type Deps = {
   serviceKey: string;
   pushUrl: string;
   fetchImpl: typeof fetch;
+  /**
+   * A dedicated internal secret the database sends as the Bearer token. It is
+   * NOT the anon key: anyone holding the (public) anon key could otherwise poke
+   * this endpoint and burn through sequential alert ids. The function refuses
+   * every request unless the Bearer matches this, and fails closed when it is
+   * unset. verify_jwt must be off for this function (see supabase/config.toml)
+   * so the platform does not reject a non-JWT secret before the handler runs.
+   */
+  internalSecret?: string;
   /** Injected so tests do not wait out a real back-off. */
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
 };
+
+/** Length-aware constant-time comparison, so a wrong secret leaks no timing. */
+export function secretsMatch(a: string, b: string): boolean {
+  if (a.length === 0 || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** The Bearer token on the request, or '' if there is none. */
+export function bearerOf(req: Request): string {
+  return (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+}
 
 export const DEFAULT_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 
@@ -167,6 +191,16 @@ async function sendBatch(
 }
 
 export async function handler(req: Request, deps: Deps): Promise<Response> {
+  // Fail closed: without a configured secret this endpoint stays shut rather
+  // than falling back to "any valid JWT", which is what left it open.
+  if (!deps.internalSecret) {
+    console.error('[notify] refusing: SUTRA_INTERNAL_SECRET is not set.');
+    return json({ error: 'Not configured.' }, 503);
+  }
+  if (!secretsMatch(bearerOf(req), deps.internalSecret)) {
+    return json({ error: 'Unauthorized.' }, 401);
+  }
+
   let body: { alert_id?: unknown };
   try {
     body = await req.json();
