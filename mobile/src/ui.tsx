@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { Icon, type IconName } from './icons';
 import { radius, space, text, type Theme } from './theme';
-import { makeStyles, useTheme } from './themeContext';
+import { makeStyles, type ThemeChoice, useTheme } from './themeContext';
 
 /** Text in the app's typeface. Every word on screen goes through this. */
 export function Txt({
@@ -22,7 +22,13 @@ export function Txt({
   ...rest
 }: TextProps & { kind?: keyof typeof text; tone?: Exclude<keyof Theme, 'name'> }) {
   const { theme } = useTheme();
-  return <Text {...rest} style={[text[kind], { color: theme[tone] }, style]} />;
+  return (
+    <Text
+      maxFontSizeMultiplier={kind === 'title' ? 1.5 : undefined}
+      {...rest}
+      style={[text[kind], { color: theme[tone] }, style]}
+    />
+  );
 }
 
 export function Button({
@@ -111,18 +117,95 @@ export function IconButton({
 }
 
 /** Words that can be pressed, where a button would shout. */
-export function Link({ label, onPress }: { label: string; onPress: () => void }) {
+export function Link({
+  label,
+  onPress,
+  style,
+}: {
+  label: string;
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
   const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.link, pressed && styles.pressed, style]}
     >
-      <Txt kind="strong" tone="blue">
+      <Txt kind="strong" tone="blue" maxFontSizeMultiplier={1.4}>
         {label}
       </Txt>
     </Pressable>
+  );
+}
+
+/** One line of a list that can be pressed. */
+export function Row({
+  icon,
+  label,
+  detail,
+  end,
+  onPress,
+  selected = false,
+  disabled = false,
+}: {
+  icon: IconName;
+  label: string;
+  /** Under the label. */
+  detail?: string;
+  /** At the far side, such as a distance. */
+  end?: string;
+  onPress: () => void;
+  selected?: boolean;
+  disabled?: boolean;
+}) {
+  const styles = useStyles();
+  const { theme } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[label, detail, end].filter(Boolean).join(', ')}
+      accessibilityState={{ disabled, selected }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        selected && styles.rowOn,
+        disabled && styles.off,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Icon name={icon} color={theme.blue} />
+      <View style={styles.rowWords}>
+        <Txt kind="strong" numberOfLines={2}>
+          {label}
+        </Txt>
+        {detail ? (
+          <Txt kind="small" tone="muted" numberOfLines={2}>
+            {detail}
+          </Txt>
+        ) : null}
+      </View>
+      {end ? <Txt tone="muted">{end}</Txt> : null}
+    </Pressable>
+  );
+}
+
+const THEMES: { key: ThemeChoice; label: string }[] = [
+  { key: 'system', label: 'Automatic' },
+  { key: 'day', label: 'Day' },
+  { key: 'night', label: 'Night' },
+];
+
+/** Automatic follows the phone. */
+export function ThemePicker() {
+  const { choice, choose } = useTheme();
+  return (
+    <View style={{ gap: space.sm }}>
+      <Txt kind="heading">Colours</Txt>
+      <Choice items={THEMES} value={choice} onChange={choose} />
+    </View>
   );
 }
 
@@ -133,6 +216,9 @@ export function Plate({ children, size = 17 }: { children: string; size?: number
     <View style={[styles.plate, { borderWidth: size > 20 ? 2 : 1.5 }]}>
       <Text
         numberOfLines={1}
+        // A plate cut short names another vehicle, so it shrinks instead.
+        adjustsFontSizeToFit
+        minimumFontScale={0.6}
         maxFontSizeMultiplier={1.3}
         style={[text.heading, styles.plateText, { fontSize: size, lineHeight: size * 1.25 }]}
       >
@@ -195,7 +281,15 @@ export function Tabs<K extends string>({
             style={[styles.tab, open && styles.tabOpen]}
           >
             <Icon name={item.icon} color={theme[tone]} />
-            <Txt kind="small" tone={tone} numberOfLines={1} maxFontSizeMultiplier={1.2} style={styles.tabText}>
+            <Txt
+              kind="small"
+              tone={tone}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+              maxFontSizeMultiplier={1.2}
+              style={styles.tabText}
+            >
               {item.label}
             </Txt>
           </Pressable>
@@ -304,6 +398,7 @@ const useStyles = makeStyles((t) => ({
   card: { backgroundColor: t.panel, borderRadius: radius.card, padding: space.lg, gap: space.md },
 
   field: {
+    minWidth: 0,
     minHeight: 52,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -313,6 +408,22 @@ const useStyles = makeStyles((t) => ({
     backgroundColor: t.panel,
     color: t.ink,
   },
+
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 54,
+    paddingVertical: space.sm,
+    // Out to the sides, so the words stay in line with the rest when a wash
+    // is drawn behind them.
+    marginHorizontal: -space.sm,
+    paddingHorizontal: space.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: t.line,
+  },
+  rowOn: { backgroundColor: t.blueWash },
+  rowWords: { flex: 1 },
 
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: t.line },
   tab: {

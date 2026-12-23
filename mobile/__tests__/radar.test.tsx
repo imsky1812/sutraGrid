@@ -126,7 +126,8 @@ describe('describeNeighbour', () => {
     describeNeighbour(HERE, 0, at(bearingDeg, metres, { speed }), NOW);
 
   test('reads as a driver would say it', () => {
-    expect(say(0, 80)).toMatch(/^80 m ahead · 40 km\/h$/);
+    expect(say(0, 80)).toBe('80 m ahead at 40 km/h');
+    expect(say(0, 80, 0)).toBe('80 m ahead, stopped');
     expect(say(90, 120)).toMatch(/to your right/);
     expect(say(270, 120)).toMatch(/to your left/);
     expect(say(180, 120)).toMatch(/behind/);

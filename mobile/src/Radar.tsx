@@ -78,7 +78,7 @@ export function Radar({ here, heading, neighbours, rangeM, now, size }: RadarPro
         kind="small"
         tone="muted"
         maxFontSizeMultiplier={1.2}
-        style={[styles.rangeLabel, { top: centre - usable, left: centre + 6 }]}
+        style={[styles.rangeLabel, { top: centre - usable - 9 }]}
       >
         {Math.round(rangeM)} m
       </Txt>
@@ -121,7 +121,8 @@ const useStyles = makeStyles((t) => ({
     overflow: 'hidden',
   },
   ring: { position: 'absolute', borderWidth: 1, borderColor: t.lineStrong },
-  rangeLabel: { position: 'absolute' },
+  // Breaks the outer ring, so the line does not run through the words.
+  rangeLabel: { position: 'absolute', alignSelf: 'center', paddingHorizontal: 6, backgroundColor: t.sunken },
   ego: { position: 'absolute' },
   empty: { position: 'absolute', width: '100%', textAlign: 'center' },
 }));
@@ -142,5 +143,6 @@ export function describeNeighbour(
         : bearingDeg < 210
           ? 'behind'
           : 'to your left';
-  return `${distanceWords(distanceM)} ${side} · ${Math.round(neighbour.speed)} km/h`;
+  const speed = Math.round(neighbour.speed);
+  return `${distanceWords(distanceM)} ${side}${speed > 0 ? ` at ${speed} km/h` : ', stopped'}`;
 }

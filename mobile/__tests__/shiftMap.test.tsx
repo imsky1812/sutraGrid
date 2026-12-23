@@ -109,6 +109,8 @@ describe('the map', () => {
     const map = screen.getByTestId('map').props;
     expect(map.attribution).toBe(true);
     expect(map.attributionPosition.bottom).toBeGreaterThan(240);
+    // The right-hand corner belongs to the button that centres the map.
+    expect(map.attributionPosition.left).toBeDefined();
   });
 
   it('keeps the driver in the part of the map that can be seen', async () => {

@@ -5,6 +5,9 @@ import { registerForPush } from '../push';
 import { startTelemetry, stopTelemetry } from '../telemetry';
 import { listMyVehicles, Vehicle } from '../vehicles';
 
+/** Whether this phone is sending its position. */
+export type Reporting = 'starting' | 'on' | 'off';
+
 /**
  * The shift itself: which vehicle, its alerts, and the position reporting that
  * runs for exactly as long as the screen using this hook is open.
@@ -13,6 +16,7 @@ export function useShift(vehicleId: string) {
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reporting, setReporting] = useState<Reporting>('starting');
   const [alerts, setAlerts] = useState<Alert[]>([]);
 
   useEffect(() => {
@@ -61,9 +65,11 @@ export function useShift(vehicleId: string) {
         // and it reports its own failures.
         void registerForPush(found.id);
         await startTelemetry(found);
+        if (active) setReporting('on');
       } catch (e) {
         if (active) {
           setError((e as Error).message);
+          setReporting('off');
           setLoading(false);
         }
       }
@@ -82,5 +88,5 @@ export function useShift(vehicleId: string) {
     [],
   );
 
-  return { vehicle, loading, error, alerts, dismiss };
+  return { vehicle, loading, error, reporting, alerts, dismiss };
 }

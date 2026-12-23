@@ -70,7 +70,7 @@ export const ShiftMap = memo(function ShiftMap({
       mapStyle={MAP_STYLE[theme.name]}
       logo={false}
       attribution
-      attributionPosition={{ bottom: padding.bottom + 8, right: 8 }}
+      attributionPosition={{ bottom: padding.bottom + 8, left: 8 }}
       compassPosition={{ top: padding.top + 8, right: 8 }}
       // Not the camera's own padding, which Android ignores while following.
       contentInset={padding}

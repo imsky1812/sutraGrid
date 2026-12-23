@@ -4,6 +4,13 @@ export function distanceWords(metres: number): string {
   return metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres)} m`;
 }
 
+/** What telemetry.ts does, in the driver's words. */
+export function reportingWords(isEmergencyAuthorized: boolean): string {
+  return isEmergencyAuthorized
+    ? 'During a shift your position is sent every second.'
+    : 'During a shift your position is sent every second on the move, and less often in slow traffic or when parked.';
+}
+
 const VEHICLES: Record<string, string> = {
   AMBULANCE: 'Ambulance',
   POLICE: 'Police vehicle',

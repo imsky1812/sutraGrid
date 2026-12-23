@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { fetchRoute } from '../directions';
 import type { LatLng } from '../geo';
 import { findNearestServices, NearestPlace, Place, searchPlaces, ServiceKind } from '../places';
@@ -19,8 +19,13 @@ export function useDestination(here: LatLng | null, say: Say, clearNotice: () =>
   const [services, setServices] = useState<Partial<Record<ServiceKind, NearestPlace>>>({});
   const [finding, setFinding] = useState<ServiceKind | null>(null);
 
+  // Counts the driver's choices. An answer to an older one is thrown away, or
+  // a slow route would be drawn to a place they no longer want.
+  const choice = useRef(0);
+
   const goTo = useCallback(
     async (target: Destination, kind?: ServiceKind) => {
+      const mine = ++choice.current;
       const next = { latitude: target.latitude, longitude: target.longitude, name: target.name };
       clearNotice();
       setPlaces([]);
@@ -37,13 +42,14 @@ export function useDestination(here: LatLng | null, say: Say, clearNotice: () =>
         return say('Waiting for your location before planning a route.');
       }
 
+      setRoute([]);
       try {
-        setRoute(await fetchRoute(here, next));
+        const found = await fetchRoute(here, next);
+        if (mine === choice.current) setRoute(found);
       } catch (e) {
-        setRoute([]);
-        say((e as Error).message);
+        if (mine === choice.current) say((e as Error).message);
       } finally {
-        setRouting(false);
+        if (mine === choice.current) setRouting(false);
       }
     },
     [here, say, clearNotice],
@@ -57,6 +63,7 @@ export function useDestination(here: LatLng | null, say: Say, clearNotice: () =>
     const known = services[kind];
     if (known) return goTo(known, kind);
 
+    const mine = ++choice.current;
     setFinding(kind);
     try {
       const found = await findNearestServices(kind, here);
@@ -64,7 +71,7 @@ export function useDestination(here: LatLng | null, say: Say, clearNotice: () =>
         return say('Nothing of that kind is mapped near you. Try searching by name.');
       }
       setServices((current) => ({ ...current, [kind]: found[0] }));
-      await goTo(found[0], kind);
+      if (mine === choice.current) await goTo(found[0], kind);
     } catch (e) {
       say((e as Error).message);
     } finally {
@@ -74,9 +81,12 @@ export function useDestination(here: LatLng | null, say: Say, clearNotice: () =>
 
   async function search(query: string) {
     clearNotice();
+    if (query.trim().length < 3) return say('Type at least 3 letters to search.');
     setSearching(true);
     try {
-      setPlaces(await searchPlaces(query, here ?? undefined));
+      const found = await searchPlaces(query, here ?? undefined);
+      setPlaces(found);
+      if (found.length === 0) say('Nothing found by that name. Try a street or a landmark.');
     } catch (e) {
       setPlaces([]);
       say((e as Error).message);
@@ -86,15 +96,19 @@ export function useDestination(here: LatLng | null, say: Say, clearNotice: () =>
   }
 
   function goToTyped(lat: string, lng: string, name = 'Custom destination') {
-    const latitude = Number(lat);
-    const longitude = Number(lng);
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-      return say('Enter a valid latitude and longitude.');
+    // An empty box counts as 0, which is a real place in the Atlantic.
+    const latitude = lat.trim() ? Number(lat) : NaN;
+    const longitude = lng.trim() ? Number(lng) : NaN;
+    if (!(Math.abs(latitude) <= 90) || !(Math.abs(longitude) <= 180)) {
+      return say('Enter a latitude from -90 to 90 and a longitude from -180 to 180.');
     }
     void goTo({ latitude, longitude, name });
   }
 
   function clear() {
+    choice.current += 1;
+    clearNotice();
+    setRouting(false);
     setRoute([]);
     setDestination(null);
     setPreset(null);

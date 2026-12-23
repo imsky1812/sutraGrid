@@ -1,9 +1,10 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Action } from '../driving/action';
 import type { Hazard } from '../driving/hazard';
+import type { Notice as Note } from '../shift/useNotice';
 import { FONT, lift, radius, space } from '../theme';
 import { makeStyles } from '../themeContext';
 import { IconButton, Link, Notice, Plate, Txt } from '../ui';
@@ -23,7 +24,7 @@ export type DrivingViewProps = {
   onPlanner: () => void;
   /** Given only while the driver has moved the map away from themselves. */
   onCentre?: () => void;
-  error: string | null;
+  notice: Note | null;
   /** How tall the panel is, so the map can keep the driver above it. */
   onPanelHeight?: (height: number) => void;
 };
@@ -42,12 +43,15 @@ export function DrivingView({
   onAction,
   onPlanner,
   onCentre,
-  error,
+  notice,
   onPanelHeight,
 }: DrivingViewProps) {
   useKeepAwake();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  // Three digits and a plate side by side need this much.
+  const narrow = width / Math.min(fontScale, 1.3) < 380;
   const known = speed === null ? null : Math.round(speed);
 
   return (
@@ -64,7 +68,7 @@ export function DrivingView({
             </Txt>
           </View>
         )}
-        {error ? <Notice text={error} tone="warning" /> : null}
+        {notice ? <Notice {...notice} /> : null}
       </View>
 
       {onCentre ? (
@@ -77,20 +81,20 @@ export function DrivingView({
       >
         <View style={styles.row}>
           <View
-            style={styles.speed}
+            style={[styles.speed, narrow && styles.stacked]}
             accessible
             accessibilityLabel={known === null ? 'Speed not known. No GPS.' : `${known} kilometres per hour`}
           >
             <Text style={styles.number} numberOfLines={1} maxFontSizeMultiplier={1}>
               {known ?? '–'}
             </Text>
-            <Txt tone="muted" maxFontSizeMultiplier={1.2} style={styles.unit}>
+            <Txt tone="muted" maxFontSizeMultiplier={1.2} style={narrow ? null : styles.unit}>
               {known === null ? 'No GPS' : 'km/h'}
             </Txt>
           </View>
           <View style={styles.side}>
             <Plate>{plate}</Plate>
-            {action === 'planner' ? null : <Link label="Open planner" onPress={onPlanner} />}
+            {action === 'planner' ? null : <Link label="Open planner" onPress={onPlanner} style={styles.planner} />}
           </View>
         </View>
         <MainButton action={action} about={hazard?.id} busy={busy} onPress={onAction} />
@@ -117,17 +121,19 @@ const useStyles = makeStyles((t) => ({
     gap: space.md,
   },
   row: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.md },
-  speed: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
+  speed: { flexShrink: 0, flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
+  unit: { marginBottom: 10 },
   number: {
     fontFamily: FONT,
     fontWeight: '800',
     fontSize: 92,
-    lineHeight: 96,
+    lineHeight: 84,
     letterSpacing: -3,
     includeFontPadding: false,
     fontVariant: ['tabular-nums'],
     color: t.ink,
   },
-  unit: { marginBottom: 16 },
-  side: { flexShrink: 1, alignItems: 'flex-end', gap: space.xs, paddingBottom: space.sm },
+  planner: { alignSelf: 'flex-end' },
+  side: { flexShrink: 1, alignItems: 'flex-end', gap: space.xs },
 }));

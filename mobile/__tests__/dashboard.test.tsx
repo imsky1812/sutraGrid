@@ -44,7 +44,7 @@ jest.mock('@gorhom/bottom-sheet', () => {
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ vehicleId: 'veh-1' }),
   useIsFocused: () => true,
-  router: { replace: jest.fn() },
+  router: { replace: jest.fn(), push: jest.fn() },
 }));
 
 jest.mock('../src/vehicles', () => ({
@@ -115,6 +115,7 @@ jest.mock('../src/corridor', () => ({
   watchCorridor: jest.fn().mockReturnValue(() => {}),
 }));
 
+import { router } from 'expo-router';
 import Dashboard from '../app/dashboard';
 
 const vehicle = (overrides = {}) => ({
@@ -149,7 +150,7 @@ describe('Dashboard', () => {
   const chooseNearestHospital = async () => {
     await waitFor(() => expect(screen.getByText('Nearest hospital')).toBeTruthy());
     fireEvent.press(screen.getByText('Nearest hospital'));
-    await waitFor(() => expect(screen.getByText(/City General Hospital ·/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('City General Hospital')).toBeTruthy());
   };
 
   it('starts telemetry for the selected vehicle', async () => {
@@ -208,13 +209,14 @@ describe('Dashboard', () => {
     it('shows how far away the one it found is', async () => {
       await render(<Dashboard />);
       await chooseNearestHospital();
-      expect(screen.getByText(/City General Hospital · 640 m/)).toBeTruthy();
+      expect(screen.getByText('City General Hospital')).toBeTruthy();
+      expect(screen.getByText('640 m')).toBeTruthy();
     });
 
     it('asks only once per service', async () => {
       await render(<Dashboard />);
       await chooseNearestHospital();
-      fireEvent.press(screen.getByText(/City General Hospital ·/));
+      fireEvent.press(screen.getByText('City General Hospital'));
       await waitFor(() => expect(mockFetchRoute).toHaveBeenCalledTimes(2));
       expect(mockFindNearestServices).toHaveBeenCalledTimes(1);
     });
@@ -243,7 +245,7 @@ describe('Dashboard', () => {
   describe('around me', () => {
     it('watches the surroundings only while the pane is open', async () => {
       await render(<Dashboard />);
-      await waitFor(() => expect(screen.getByLabelText('Route')).toBeTruthy());
+      await waitFor(() => expect(screen.getByLabelText('Go to')).toBeTruthy());
       expect(mockWatchSurroundings).not.toHaveBeenCalled();
 
       await openAroundPane();
@@ -368,6 +370,42 @@ describe('Dashboard', () => {
     await waitFor(() => expect(screen.getByText(/Background location is required/i)).toBeTruthy());
   });
 
+  it('says whether the position is being sent', async () => {
+    await render(<Dashboard />);
+    await waitFor(() => expect(screen.getByText('Sending your position')).toBeTruthy());
+    await screen.unmount();
+
+    mockStartTelemetry.mockRejectedValue(new Error('Background location is required'));
+    await render(<Dashboard />);
+    await waitFor(() => expect(screen.getByText('Not sending your position')).toBeTruthy());
+    expect(screen.queryByText('Sending your position')).toBeNull();
+  });
+
+  it('ends the shift by stopping telemetry, then leaving', async () => {
+    let stopped = () => {};
+    mockStopTelemetry.mockReturnValue(new Promise<void>((resolve) => (stopped = resolve)));
+    await render(<Dashboard />);
+    await waitFor(() => expect(screen.getByText('End shift')).toBeTruthy());
+    // Not awaited: the press waits for its handler, which waits for the stop.
+    const pressed = fireEvent.press(screen.getByText('End shift'));
+    await waitFor(() => expect(mockStopTelemetry).toHaveBeenCalled());
+    expect(router.replace).not.toHaveBeenCalled();
+    stopped();
+    await pressed;
+    expect(router.replace).toHaveBeenCalledWith('/vehicle-setup');
+  });
+
+  it('opens this vehicle\'s trips on top of the shift', async () => {
+    await render(<Dashboard />);
+    await waitFor(() => expect(screen.getByText('Trips and history')).toBeTruthy());
+    await fireEvent.press(screen.getByText('Trips and history'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/history',
+      params: { vehicleId: 'veh-1', plate: 'KA-03-AB-1234' },
+    });
+    expect(mockStopTelemetry).not.toHaveBeenCalled();
+  });
+
   it('stops telemetry on unmount so the service does not outlive the screen', async () => {
     const { unmount } = await render(<Dashboard />);
     await waitFor(() => expect(mockStartTelemetry).toHaveBeenCalled());
@@ -405,9 +443,9 @@ describe('Dashboard', () => {
     it('moves the text box to the top of the sheet while typing', async () => {
       const kb = keyboard();
       await render(<Dashboard />);
-      await waitFor(() => expect(screen.getByText('No destination set')).toBeTruthy());
+      await waitFor(() => expect(screen.getByText('Where to?')).toBeTruthy());
       await kb.show();
-      expect(screen.queryByText('No destination set')).toBeNull();
+      expect(screen.queryByText('Where to?')).toBeNull();
       expect(screen.queryByLabelText('Green corridor')).toBeNull();
       expect(screen.getByPlaceholderText(/Hospital, street/)).toBeTruthy();
     });
@@ -415,11 +453,11 @@ describe('Dashboard', () => {
     it('puts the sheet back when the keyboard closes', async () => {
       const kb = keyboard();
       await render(<Dashboard />);
-      await waitFor(() => expect(screen.getByText('No destination set')).toBeTruthy());
+      await waitFor(() => expect(screen.getByText('Where to?')).toBeTruthy());
       await kb.show();
       await kb.hide();
       expect(mockSnapToIndex).toHaveBeenLastCalledWith(0);
-      expect(screen.getByText('No destination set')).toBeTruthy();
+      expect(screen.getByText('Where to?')).toBeTruthy();
     });
   });
 

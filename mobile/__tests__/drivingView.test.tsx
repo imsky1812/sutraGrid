@@ -25,7 +25,7 @@ jest.mock('@gorhom/bottom-sheet', () => {
   const { View } = require('react-native');
   const Sheet = React2.forwardRef((p: any, ref: any) => {
     React2.useImperativeHandle(ref, () => ({ snapToIndex: jest.fn() }));
-    return React2.createElement(View, { testID: 'planner' }, p.children);
+    return React2.createElement(View, { testID: 'planner', onChange: p.onChange }, p.children);
   });
   return { __esModule: true, default: Sheet, BottomSheetScrollView: (p: any) => React2.createElement(View, null, p.children) };
 });
@@ -111,6 +111,7 @@ jest.mock('../src/corridor', () => ({
 }));
 
 import Dashboard from '../app/dashboard';
+import { fetchRoute } from '../src/directions';
 import { DrivingView, type DrivingViewProps } from '../src/screens/DrivingView';
 import { MainButton } from '../src/screens/MainButton';
 import type { Hazard } from '../src/driving/hazard';
@@ -201,7 +202,7 @@ describe('the driving view', () => {
         action="planner"
         onAction={jest.fn()}
         onPlanner={jest.fn()}
-        error={null}
+        notice={null}
         {...change}
       />,
     );
@@ -240,7 +241,7 @@ describe('the driving view', () => {
         action="endCorridor"
         onAction={jest.fn()}
         onPlanner={jest.fn()}
-        error={null}
+        notice={null}
       />,
     );
     expect(screen.getByText(/Simulated signals/)).toBeTruthy();
@@ -262,7 +263,7 @@ describe('the driving view', () => {
   });
 
   it('shows what went wrong', async () => {
-    await show({ error: 'Background location is required' });
+    await show({ notice: { text: 'Background location is required', tone: 'warning' } });
     expect(screen.getByText('Background location is required')).toBeTruthy();
   });
 });
@@ -388,6 +389,21 @@ describe('a shift that moves off', () => {
     expect(screen.getByText(/Green corridor to City General Hospital/)).toBeTruthy();
   });
 
+  // It has no dismiss, so over a raised planner it would cover the tabs.
+  it('steps the corridor strip aside while the planner is pulled up', async () => {
+    await open();
+    await fireEvent.press(screen.getByText('Nearest hospital'));
+    await wait(100);
+    await fireEvent.press(screen.getByLabelText('Green corridor'));
+    await press(/Start green corridor/);
+    await wait(100);
+    const pull = (index: number) => act(async () => screen.getByTestId('planner').props.onChange(index));
+    await pull(1);
+    expect(screen.queryByText(/Green corridor to/)).toBeNull();
+    await pull(0);
+    expect(screen.getByText(/Green corridor to/)).toBeTruthy();
+  });
+
   it('starts a corridor from the driving view', async () => {
     await open();
     await fireEvent.press(screen.getByText('Nearest hospital'));
@@ -440,6 +456,42 @@ describe('a shift that moves off', () => {
     expect(screen.getByTestId('planner')).toBeTruthy();
     await drive(40, 5);
     expect(screen.getByTestId('planner')).toBeTruthy();
+  });
+
+  it('lists the two most urgent warnings while stopped, each with its own dismiss', async () => {
+    await open();
+    await alert(1, 'HAZARD', 'CRITICAL', 'Collision risk: a vehicle is closing from your right, about 4 s away. Slow down.');
+    await alert(2, 'MESSAGE', 'INFO', 'Return to the depot.');
+    await alert(3, 'EMERGENCY', 'CRITICAL', 'Emergency vehicle UP 14 GT 1080 is approaching on your road. Keep left and give way.');
+    const cards = screen.getAllByTestId(/^warning-/).map((card) => card.props.testID);
+    expect(cards).toEqual(['warning-1', 'warning-3']);
+    // Drawn over the planner, so pulling it up cannot hide a warning.
+    const drawn = screen.getAllByTestId(/^(planner|warning-1)$/).map((e) => e.props.testID);
+    expect(drawn).toEqual(['planner', 'warning-1']);
+    await press('Dismiss Collision risk');
+    expect(screen.getAllByTestId(/^warning-/).map((card) => card.props.testID)).toEqual(['warning-3', 'warning-2']);
+  });
+
+  it('shows the whole way to a destination once one is chosen', async () => {
+    (fetchRoute as jest.Mock).mockResolvedValue([
+      { latitude: 12.97, longitude: 77.59 },
+      { latitude: 12.976, longitude: 77.601 },
+    ]);
+    await open();
+    expect(camera().trackUserLocation).toBe('default');
+    await fireEvent.press(screen.getByText('Nearest hospital'));
+    await wait(100);
+    expect(camera().bounds).toEqual([77.59, 12.97, 77.601, 12.976]);
+    await press('Clear route');
+    expect(camera().trackUserLocation).toBe('default');
+  });
+
+  it('goes to the driving view by hand, and stays while standing', async () => {
+    await open();
+    await fireEvent.press(screen.getByText('Show driving screen'));
+    expect(screen.queryByTestId('planner')).toBeNull();
+    await drive(0, 10);
+    expect(screen.queryByTestId('planner')).toBeNull();
   });
 
   it('comes back from Trips and history when the vehicle moves off', async () => {
