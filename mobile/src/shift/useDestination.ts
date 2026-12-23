@@ -1,9 +1,12 @@
 import { useCallback, useRef, useState } from 'react';
 import { fetchRoute } from '../directions';
-import type { LatLng } from '../geo';
-import { findNearestServices, NearestPlace, Place, searchPlaces, ServiceKind } from '../places';
+import { distanceM, type LatLng } from '../geo';
+import { describePoint, findNearestServices, NearestPlace, Place, searchPlaces, ServiceKind } from '../places';
 import { Destination, setDestination as reportDestination } from '../telemetry';
 import type { Say } from './useNotice';
+
+/** How far the driver can go before the nearest hospital may be another one. */
+const STILL_NEAREST_M = 1000;
 
 /** Where the driver is going: searching for it, and the route to it. */
 export function useDestination(here: LatLng | null, say: Say, clearNotice: () => void) {
@@ -13,10 +16,9 @@ export function useDestination(here: LatLng | null, say: Say, clearNotice: () =>
   const [routing, setRouting] = useState(false);
   const [places, setPlaces] = useState<Place[]>([]);
   const [searching, setSearching] = useState(false);
-  // The nearest hospital, fire station and police station, once looked up.
-  // Cached for the session: they do not move, and the driver does not move far
-  // enough between taps for it to matter.
-  const [services, setServices] = useState<Partial<Record<ServiceKind, NearestPlace>>>({});
+  // The nearest hospital, fire station and police station, once looked up, and
+  // where the driver was then.
+  const [lookups, setLookups] = useState<Partial<Record<ServiceKind, { place: NearestPlace; from: LatLng }>>>({});
   const [finding, setFinding] = useState<ServiceKind | null>(null);
 
   // Counts the driver's choices. An answer to an older one is thrown away, or
@@ -55,6 +57,31 @@ export function useDestination(here: LatLng | null, say: Say, clearNotice: () =>
     [here, say, clearNotice],
   );
 
+  /** Go to a point held on the map. Its name follows when it is known. */
+  const goToPoint = useCallback(
+    async (point: LatLng) => {
+      void goTo({ ...point, name: 'Chosen point' });
+      const mine = choice.current;
+      const named = { ...point, name: await describePoint(point.latitude, point.longitude) };
+      if (mine !== choice.current) return;
+      reportDestination(named);
+      setDestination(named);
+    },
+    [goTo],
+  );
+
+  const nearest = (kind: ServiceKind) => {
+    const known = lookups[kind];
+    if (!known || !here) return undefined;
+    const moved = distanceM([known.from.latitude, known.from.longitude], [here.latitude, here.longitude]);
+    return moved < STILL_NEAREST_M ? known.place : undefined;
+  };
+  const services: Partial<Record<ServiceKind, NearestPlace>> = {
+    hospital: nearest('hospital'),
+    fire: nearest('fire'),
+    police: nearest('police'),
+  };
+
   /** Route to the nearest hospital, fire station or police station. */
   async function goToNearest(kind: ServiceKind) {
     clearNotice();
@@ -70,7 +97,7 @@ export function useDestination(here: LatLng | null, say: Say, clearNotice: () =>
       if (found.length === 0) {
         return say('Nothing of that kind is mapped near you. Try searching by name.');
       }
-      setServices((current) => ({ ...current, [kind]: found[0] }));
+      setLookups((current) => ({ ...current, [kind]: { place: found[0], from: here } }));
       if (mine === choice.current) await goTo(found[0], kind);
     } catch (e) {
       say((e as Error).message);
@@ -125,6 +152,7 @@ export function useDestination(here: LatLng | null, say: Say, clearNotice: () =>
     services,
     finding,
     goTo,
+    goToPoint,
     goToNearest,
     search,
     goToTyped,

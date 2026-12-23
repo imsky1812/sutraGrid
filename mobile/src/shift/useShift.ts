@@ -8,6 +8,9 @@ import { listMyVehicles, Vehicle } from '../vehicles';
 /** Whether this phone is sending its position. */
 export type Reporting = 'starting' | 'on' | 'off';
 
+/** Counts shifts, so that a late start can tell whether it is still the latest. */
+let shifts = 0;
+
 /**
  * The shift itself: which vehicle, its alerts, and the position reporting that
  * runs for exactly as long as the screen using this hook is open.
@@ -20,6 +23,7 @@ export function useShift(vehicleId: string) {
   const [alerts, setAlerts] = useState<Alert[]>([]);
 
   useEffect(() => {
+    const mine = ++shifts;
     let active = true;
     let unsubscribe: (() => void) | null = null;
 
@@ -44,7 +48,8 @@ export function useShift(vehicleId: string) {
         // already in force rather than only what arrives next.
         fetchActiveAlerts(found.id)
           .then((current) => {
-            if (active) setAlerts(current);
+            // One that came in meanwhile is not in this answer, and stays.
+            if (active) setAlerts((newer) => [...newer, ...current.filter((a) => !newer.some((n) => n.id === a.id))]);
           })
           .catch(() => {});
 
@@ -60,12 +65,16 @@ export function useShift(vehicleId: string) {
         // Before telemetry, so the notification prompt comes up while the
         // driver is still looking at the screen rather than mid-drive.
         await prepareAlertSound();
+        // The shift can end during that prompt. The clean-up below has run by
+        // then, so nothing would be left to stop what starts here.
+        if (!active) return;
         // So an alert still reaches this phone once the app is closed. Not
         // awaited: it is a network round trip the shift should not wait on,
         // and it reports its own failures.
         void registerForPush(found.id);
         await startTelemetry(found);
         if (active) setReporting('on');
+        else if (mine === shifts) await stopTelemetry();
       } catch (e) {
         if (active) {
           setError((e as Error).message);

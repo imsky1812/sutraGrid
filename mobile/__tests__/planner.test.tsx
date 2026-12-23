@@ -4,12 +4,14 @@ import { act, fireEvent, render, renderHook, screen } from '@testing-library/rea
 const mockFetchRoute = jest.fn();
 const mockSearchPlaces = jest.fn();
 const mockFindNearest = jest.fn();
+const mockDescribePoint = jest.fn();
 const mockReport = jest.fn();
 
 jest.mock('../src/directions', () => ({ fetchRoute: (...a: unknown[]) => mockFetchRoute(...a) }));
 jest.mock('../src/places', () => ({
   searchPlaces: (...a: unknown[]) => mockSearchPlaces(...a),
   findNearestServices: (...a: unknown[]) => mockFindNearest(...a),
+  describePoint: (...a: unknown[]) => mockDescribePoint(...a),
 }));
 jest.mock('../src/telemetry', () => ({ setDestination: (...a: unknown[]) => mockReport(...a) }));
 
@@ -82,6 +84,49 @@ describe('choosing a destination', () => {
     expect(going().services.hospital?.name).toBe('City Park');
   });
 
+  it('goes to a point held on the map at once, and names it when the name arrives', async () => {
+    const name = later<string>();
+    mockDescribePoint.mockReturnValueOnce(name.promise);
+    mockFetchRoute.mockResolvedValue(wayTo(A));
+    const { going } = await start();
+    await act(async () => void going().goToPoint({ latitude: A.latitude, longitude: A.longitude }));
+    expect(going().destination).toMatchObject({ latitude: A.latitude, longitude: A.longitude });
+    expect(going().route).toEqual(wayTo(A));
+    await act(async () => name.resolve('City Park'));
+    expect(going().destination?.name).toBe('City Park');
+    expect(going().route).toEqual(wayTo(A));
+    expect(mockReport).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'City Park' }));
+  });
+
+  it('does not go back to a held point when its name arrives late', async () => {
+    const name = later<string>();
+    mockDescribePoint.mockReturnValueOnce(name.promise);
+    const { going } = await start();
+    await act(async () => void going().goToPoint({ latitude: A.latitude, longitude: A.longitude }));
+    await act(async () => void going().goTo(B));
+    await act(async () => name.resolve('City Park'));
+    expect(going().destination?.name).toBe('Station');
+  });
+
+  // An ambulance crosses a city in one shift.
+  it('looks for the nearest one again after a kilometre', async () => {
+    mockFindNearest.mockResolvedValue([{ ...A, distanceMeters: 900 }]);
+    const { result, rerender } = await renderHook(
+      ({ here }: { here: typeof HERE }) => useDestination(here, jest.fn(), jest.fn()),
+      { initialProps: { here: HERE } },
+    );
+    await act(async () => void result.current.goToNearest('hospital'));
+    await rerender({ here: { ...HERE, latitude: HERE.latitude + 0.005 } });
+    await act(async () => void result.current.goToNearest('hospital'));
+    expect(mockFindNearest).toHaveBeenCalledTimes(1);
+
+    await rerender({ here: { ...HERE, latitude: HERE.latitude + 0.02 } });
+    expect(result.current.services.hospital).toBeUndefined();
+    mockFindNearest.mockResolvedValue([{ ...B, distanceMeters: 300 }]);
+    await act(async () => void result.current.goToNearest('hospital'));
+    expect(result.current.destination?.name).toBe('Station');
+  });
+
   // An empty box counts as the number 0, which is a real place in the Atlantic.
   it.each([
     ['', '77.6'],
@@ -144,6 +189,7 @@ describe('Go to', () => {
       services: {},
       finding: null,
       goTo: jest.fn(),
+      goToPoint: jest.fn(),
       goToNearest: jest.fn(),
       search: jest.fn(),
       goToTyped: jest.fn(),

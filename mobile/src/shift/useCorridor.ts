@@ -31,6 +31,7 @@ export function useCorridor(
   const [busy, setBusy] = useState(false);
   // Read by unmount cleanup, which cannot see current state.
   const openId = useRef<string | null>(null);
+  const left = useRef(false);
 
   const close = useCallback(() => {
     openId.current = null;
@@ -41,14 +42,15 @@ export function useCorridor(
   }, []);
 
   const vehicleId = vehicle?.id;
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
       // A corridor with nobody driving it would keep warning drivers about an
       // ambulance that is not coming.
       if (openId.current) endCorridor(openId.current).catch(() => {});
-    },
-    [vehicleId],
-  );
+    };
+  }, [vehicleId]);
 
   // Follow the live corridor: signal transitions, and the database ending it
   // on arrival.
@@ -88,7 +90,10 @@ export function useCorridor(
         latitude: destination.latitude,
         longitude: destination.longitude,
       });
+      // Opening takes seconds, and the driver may have left meanwhile.
+      if (left.current) return;
       const started = await startCorridor(vehicle.id, destination.name || 'Destination', made);
+      if (left.current) return void (await endCorridor(started).catch(() => {}));
       openId.current = started;
       setTo(destination.name || 'your destination');
       setPlan(made);

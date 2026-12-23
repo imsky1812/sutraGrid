@@ -111,6 +111,8 @@ jest.mock('../src/corridor', () => ({
 }));
 
 import Dashboard from '../app/dashboard';
+import { planCorridor } from '../src/corridor';
+import { describePoint } from '../src/places';
 import { fetchRoute } from '../src/directions';
 import { DrivingView, type DrivingViewProps } from '../src/screens/DrivingView';
 import { MainButton } from '../src/screens/MainButton';
@@ -415,6 +417,20 @@ describe('a shift that moves off', () => {
     expect(screen.getByText(/Green corridor to City General Hospital/)).toBeTruthy();
   });
 
+  it('lets a warning be dismissed while a corridor is still opening', async () => {
+    jest.mocked(planCorridor).mockReturnValueOnce(new Promise(() => {}));
+    await open();
+    await fireEvent.press(screen.getByText('Nearest hospital'));
+    await wait(100);
+    await drive(40, 3);
+    await press('Start green corridor');
+    await wait(100);
+    await alert(1, 'HAZARD', 'CRITICAL', 'Collision risk: a vehicle is closing from your right, about 4 s away. Slow down.');
+    await wait(700);
+    await press('Dismiss warning');
+    expect(screen.queryByText('Collision risk')).toBeNull();
+  });
+
   it('shows the next warning when one is dismissed, and lets an expired one go', async () => {
     await open();
     await drive(40, 2);
@@ -484,6 +500,24 @@ describe('a shift that moves off', () => {
     expect(camera().bounds).toEqual([77.59, 12.97, 77.601, 12.976]);
     await press('Clear route');
     expect(camera().trackUserLocation).toBe('default');
+  });
+
+  it('leaves a moved map alone when a held point gets its name', async () => {
+    (fetchRoute as jest.Mock).mockResolvedValue([
+      { latitude: 12.97, longitude: 77.59 },
+      { latitude: 12.98, longitude: 77.6 },
+    ]);
+    let answer: (name: string) => void = () => {};
+    jest.mocked(describePoint).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await open();
+    await act(async () => screen.getByTestId('map').props.onLongPress({ nativeEvent: { lngLat: [77.6, 12.98] } }));
+    await wait(100);
+    expect(camera().bounds).toBeTruthy();
+    await press('Centre on me');
+    expect(camera().bounds).toBeUndefined();
+    await act(async () => answer('City Park'));
+    expect(screen.getByText('Going to City Park')).toBeTruthy();
+    expect(camera().bounds).toBeUndefined();
   });
 
   it('goes to the driving view by hand, and stays while standing', async () => {

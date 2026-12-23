@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, useWindowDimensions, View } from 'react-native';
 import type BottomSheet from '@gorhom/bottom-sheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,8 +6,6 @@ import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { mainAction } from '../src/driving/action';
 import { byUrgency, nextHazard, toHazard } from '../src/driving/hazard';
 import { shownSpeed } from '../src/driving/motion';
-import type { LatLng } from '../src/geo';
-import { describePoint } from '../src/places';
 import { DrivingView } from '../src/screens/DrivingView';
 import { AroundMe, type AroundMode } from '../src/screens/planner/AroundMe';
 import { CorridorSetup } from '../src/screens/planner/CorridorSetup';
@@ -51,7 +49,7 @@ export default function Dashboard() {
   const driving = mode === 'driving';
   const { here, heading, error: locationError, speed, fixAt } = useHere(mode, onSpeed);
   const going = useDestination(here, say, clearNotice);
-  const { destination, goTo } = going;
+  const { destination } = going;
   const corridor = useCorridor(vehicle, here, destination, say, clearNotice);
 
   const [tab, setTab] = useState<Tab>('go');
@@ -71,11 +69,13 @@ export default function Dashboard() {
 
   // A new destination shows the whole way to it. Moving off, or clearing it,
   // puts the map back on the driver.
-  const [seen, setSeen] = useState({ destination, driving });
-  if (seen.destination !== destination || seen.driving !== driving) {
-    setSeen({ destination, driving });
-    if (driving || !destination) setLook('driver');
-    else if (seen.destination !== destination) setLook('route');
+  // Compared by place, since a point held on the map gets its name later.
+  const place = destination && `${destination.latitude},${destination.longitude}`;
+  const [seen, setSeen] = useState({ place, driving });
+  if (seen.place !== place || seen.driving !== driving) {
+    setSeen({ place, driving });
+    if (driving || !place) setLook('driver');
+    else if (seen.place !== place) setLook('route');
   }
 
   // Trips and history opens on top of the shift. A driver who moves off with
@@ -84,13 +84,6 @@ export default function Dashboard() {
   useEffect(() => {
     if (driving && !focused) router.back();
   }, [driving, focused]);
-
-  const pick = useCallback(
-    (point: LatLng) => {
-      void describePoint(point.latitude, point.longitude).then((name) => goTo({ ...point, name }));
-    },
-    [goTo],
-  );
 
   if (loading) {
     return (
@@ -128,7 +121,7 @@ export default function Dashboard() {
       signals={corridor.signals}
       destination={destination}
       neighbours={onMap ? around.neighbours : NOBODY}
-      onPick={pick}
+      onPick={going.goToPoint}
       padding={padding}
     />
   );
@@ -157,7 +150,8 @@ export default function Dashboard() {
           hazard={hazard}
           corridor={strip}
           action={action}
-          busy={corridor.busy}
+          // Opening one takes seconds. A warning can be dismissed meanwhile.
+          busy={corridor.busy && (action === 'startCorridor' || action === 'endCorridor')}
           onAction={act}
           onPlanner={() => choose('stopped')}
           onCentre={onCentre}
