@@ -311,7 +311,7 @@ describe('Dashboard', () => {
       await openCorridorPane();
       await waitFor(() => expect(screen.getByText(/Start green corridor/i)).toBeTruthy());
       fireEvent.press(screen.getByText(/Start green corridor/i));
-      await waitFor(() => expect(screen.getByText('Green corridor active')).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/Green corridor to/)).toBeTruthy());
     };
 
     it('plans and starts a corridor to the chosen destination', async () => {
@@ -326,20 +326,20 @@ describe('Dashboard', () => {
     // The signal states are simulated. That must be visible whenever they are.
     it('labels the signal states as simulated', async () => {
       await startOne();
-      expect(screen.getByText('SIM')).toBeTruthy();
+      expect(screen.getByText(/Simulated signals/)).toBeTruthy();
       expect(screen.getByText(/Signal states are simulated/i)).toBeTruthy();
     });
 
     it('shows the next junction from the live signals', async () => {
       await startOne();
-      await waitFor(() => expect(screen.getByText(/Next junction .* Clearing/)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/Next junction .*, clearing/)).toBeTruthy());
     });
 
     it('ends the corridor on request', async () => {
       await startOne();
       fireEvent.press(screen.getByText(/End green corridor/i));
       await waitFor(() => expect(mockEndCorridor).toHaveBeenCalledWith('corridor-1'));
-      await waitFor(() => expect(screen.queryByText('Green corridor active')).toBeNull());
+      await waitFor(() => expect(screen.queryByText(/Green corridor to/)).toBeNull());
     });
 
     // Otherwise drivers keep being told to give way to an ambulance that has

@@ -1,7 +1,12 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { toRelative, type Point } from './geo';
+import { MARK_SIZE, VehicleMark } from './screens/VehicleMark';
 import { reckon, type TrackedNeighbour } from './surroundings';
-import { color, radius as radii, type } from './legacyTheme';
+import { radius } from './theme';
+import { makeStyles, useTheme } from './themeContext';
+import { Txt } from './ui';
+import { distanceWords } from './words';
 
 /**
  * The driver's own view of the road: them in the middle pointing up, and the
@@ -15,8 +20,6 @@ import { color, radius as radii, type } from './legacyTheme';
  */
 
 const RING_FRACTIONS = [0.33, 0.66, 1];
-/** Emergency vehicles share the corridor green, which already means "give way". */
-const EMERGENCY_COLOR = '#22C55E';
 
 export type RadarProps = {
   here: Point | null;
@@ -30,6 +33,8 @@ export type RadarProps = {
 };
 
 export function Radar({ here, heading, neighbours, rangeM, now, size }: RadarProps) {
+  const styles = useStyles();
+  const { theme } = useTheme();
   const centre = size / 2;
   const usable = centre - 18;
 
@@ -69,85 +74,57 @@ export function Radar({ here, heading, neighbours, rangeM, now, size }: RadarPro
         />
       ))}
 
-      <Text style={[styles.rangeLabel, { top: centre - usable - 6, left: centre + 6 }]}>
+      <Txt
+        kind="small"
+        tone="muted"
+        maxFontSizeMultiplier={1.2}
+        style={[styles.rangeLabel, { top: centre - usable, left: centre + 6 }]}
+      >
         {Math.round(rangeM)} m
-      </Text>
+      </Txt>
 
       {placed.map(({ n, left, top }) => (
-        <View
+        <VehicleMark
           key={n.ref}
           testID={`radar-vehicle-${n.ref}`}
-          style={[
-            styles.vehicle,
-            { left: left - 7, top: top - 7 },
-            n.is_emergency && styles.emergency,
-            n.warned && styles.warned,
-          ]}
+          vehicle={n}
+          pointing={n.heading - heading}
+          style={{ position: 'absolute', left: left - MARK_SIZE / 2, top: top - MARK_SIZE / 2 }}
         />
       ))}
 
-      <View testID="radar-ego" style={[styles.ego, { left: centre - 9, top: centre - 11 }]} />
+      <View testID="radar-ego" accessible accessibilityLabel="You" style={[styles.ego, { left: centre - 14, top: centre - 14 }]}>
+        <Svg width={28} height={28} viewBox="0 0 24 24">
+          <Path d="M12 2l8 20-8-5-8 5z" fill={theme.blueFill} />
+        </Svg>
+      </View>
 
       {here && neighbours.length === 0 ? (
-        <Text style={[styles.empty, { top: centre + usable * 0.45 }]}>
+        <Txt kind="small" tone="muted" style={[styles.empty, { top: centre + usable * 0.45 }]}>
           No SUTRA vehicles nearby
-        </Text>
+        </Txt>
       ) : null}
       {here ? null : (
-        <Text style={[styles.empty, { top: centre - 8 }]}>Waiting for your location</Text>
+        <Txt kind="small" tone="muted" style={[styles.empty, { top: centre + 20 }]}>
+          Waiting for your location
+        </Txt>
       )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   wrap: {
     alignSelf: 'center',
-    backgroundColor: color.surfaceHigh,
-    borderRadius: radii.card,
-    borderWidth: 1,
-    borderColor: color.line,
+    backgroundColor: t.sunken,
+    borderRadius: radius.card,
     overflow: 'hidden',
   },
-  ring: {
-    position: 'absolute',
-    borderWidth: 1,
-    borderColor: color.line,
-  },
-  rangeLabel: {
-    position: 'absolute',
-    ...type.muted,
-    fontSize: 10,
-  },
-  // A wedge, so which way a vehicle faces is readable at a glance.
-  ego: {
-    position: 'absolute',
-    width: 0,
-    height: 0,
-    borderLeftWidth: 9,
-    borderRightWidth: 9,
-    borderBottomWidth: 22,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderBottomColor: color.accent,
-  },
-  vehicle: {
-    position: 'absolute',
-    width: 14,
-    height: 14,
-    borderRadius: 4,
-    backgroundColor: color.muted,
-  },
-  emergency: { backgroundColor: EMERGENCY_COLOR },
-  warned: { borderWidth: 2, borderColor: color.accent },
-  empty: {
-    position: 'absolute',
-    width: '100%',
-    textAlign: 'center',
-    ...type.muted,
-    fontSize: 12,
-  },
-});
+  ring: { position: 'absolute', borderWidth: 1, borderColor: t.lineStrong },
+  rangeLabel: { position: 'absolute' },
+  ego: { position: 'absolute' },
+  empty: { position: 'absolute', width: '100%', textAlign: 'center' },
+}));
 
 /** A plain-language line for the nearest thing, for the list beside the radar. */
 export function describeNeighbour(
@@ -165,8 +142,5 @@ export function describeNeighbour(
         : bearingDeg < 210
           ? 'behind'
           : 'to your left';
-  const far = distanceM >= 1000 ? `${(distanceM / 1000).toFixed(1)} km` : `${Math.round(distanceM)} m`;
-  return `${far} ${side} · ${Math.round(neighbour.speed)} km/h`;
+  return `${distanceWords(distanceM)} ${side} · ${Math.round(neighbour.speed)} km/h`;
 }
-
-export { EMERGENCY_COLOR };

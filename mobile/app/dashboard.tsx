@@ -1,29 +1,30 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Camera, GeoJSONSource, Layer, Map, Marker, UserLocation } from '@maplibre/maplibre-react-native';
 import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet';
-import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Destination, stopTelemetry } from '../src/telemetry';
 import { describePoint, ServiceKind } from '../src/places';
-import { CATEGORY_GLYPH } from '../src/alerts';
-import { CORRIDOR_COLOR, SIGNAL_COLOR, SIGNAL_LABEL } from '../src/corridor';
-import { MAP_STYLE_URL, ROUTE_COLOR, ROUTE_WIDTH } from '../src/mapStyle';
-import { describeNeighbour, EMERGENCY_COLOR, Radar } from '../src/Radar';
-import { RADIUS_M, reckon } from '../src/surroundings';
+import { SIGNAL_LABEL } from '../src/corridor';
+import { byUrgency, toHazard } from '../src/driving/hazard';
+import type { LatLng } from '../src/geo';
+import { describeNeighbour, Radar } from '../src/Radar';
+import { CorridorStrip } from '../src/screens/CorridorStrip';
+import { JunctionMark } from '../src/screens/JunctionMark';
+import { ShiftMap, type Look } from '../src/screens/ShiftMap';
+import { WarningCard } from '../src/screens/WarningCard';
+import { RADIUS_M } from '../src/surroundings';
 import { useAround } from '../src/shift/useAround';
 import { useCorridor } from '../src/shift/useCorridor';
 import { useDestination } from '../src/shift/useDestination';
 import { useHere } from '../src/shift/useHere';
 import { useKeyboardSheet } from '../src/shift/useKeyboardSheet';
 import { useNotice } from '../src/shift/useNotice';
+import { useNow } from '../src/shift/useNow';
 import { useShift } from '../src/shift/useShift';
 import { AccentAction, Badge, Card, Chip, Field, Label, NavBar, PillButton } from '../src/legacyUi';
 import { color, radius, shadow, space, type } from '../src/legacyTheme';
-
-/** Only where the map looks before the first GPS fix. Never a routing origin. */
-const BANGALORE = { latitude: 12.9716, longitude: 77.5946 };
+import { distanceWords } from '../src/words';
 
 /**
  * The emergency chips. These were three fixed Bengaluru coordinates with
@@ -54,7 +55,7 @@ export default function Dashboard() {
   const corridor = useCorridor(vehicle, here, destination, say, clearNotice);
 
   const [pane, setPane] = useState('route');
-  const [follow, setFollow] = useState(true);
+  const [look, setLook] = useState<Look>('driver');
   const [query, setQuery] = useState('');
   const [radarMode, setRadarMode] = useState<'radar' | 'map'>('radar');
   const around = useAround(vehicle, pane === 'around', radarMode === 'radar');
@@ -66,6 +67,19 @@ export default function Dashboard() {
   // The app draws edge to edge, under the status and navigation bars, so every
   // offset from a screen edge has to include them.
   const insets = useSafeAreaInsets();
+  const now = useNow();
+  const padding = useMemo(
+    () => ({ top: insets.top + TOP_BAR_CLEARANCE, bottom: 240 }),
+    [insets.top],
+  );
+
+  const pick = useCallback(
+    (point: LatLng) => {
+      setLook('route');
+      describePoint(point.latitude, point.longitude).then((name) => goTo({ ...point, name }));
+    },
+    [goTo],
+  );
 
   if (loading) {
     return (
@@ -84,176 +98,35 @@ export default function Dashboard() {
     );
   }
 
-  const upcoming = corridor.next;
+  const warnings = byUrgency(alerts, now).slice(0, 2).map(toHazard);
 
   return (
     <View style={styles.screen}>
-      <StatusBar style="light" />
-
-      <Map
-        style={StyleSheet.absoluteFill}
-        mapStyle={MAP_STYLE_URL}
-        attribution
-        logo={false}
-        // Long-press anywhere to set that point as the destination.
-        onLongPress={(event: any) => {
-          const coords = event?.geometry?.coordinates;
-          if (!Array.isArray(coords) || coords.length < 2) return;
-          const [longitude, latitude] = coords;
-          setFollow(false);
-          describePoint(latitude, longitude).then((name) =>
-            goTo({ latitude, longitude, name }),
-          );
-        }}
-      >
-        {/* trackUserLocation is handled natively, which keeps the camera on the
-            driver without this component re-centring it on every state change.
-            The native side also reports when a pan breaks the tracking. */}
-        <Camera
-          trackUserLocation={follow ? 'default' : undefined}
-          onTrackUserLocationChange={(event: any) => {
-            if (!event?.nativeEvent?.trackUserLocation) setFollow(false);
-          }}
-          zoom={15}
-          center={
-            follow
-              ? undefined
-              : here
-                ? [here.longitude, here.latitude]
-                : [BANGALORE.longitude, BANGALORE.latitude]
-          }
-        />
-        <UserLocation animated />
-
-        {/* The route is the only saturated thing on the map, by design.
-            GeoJSON is lon,lat — the reverse of the order used elsewhere here. */}
-        {/* A live corridor replaces the plain route: its geometry is the one the
-            database is warning drivers along. */}
-        {corridor.plan ? (
-          <GeoJSONSource
-            id="corridor"
-            data={{
-              type: 'Feature',
-              properties: {},
-              geometry: {
-                type: 'LineString',
-                coordinates: corridor.plan.route.map(([lat, lng]) => [lng, lat]),
-              },
-            }}
-          >
-            <Layer
-              id="corridor-glow"
-              type="line"
-              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-              paint={{ 'line-color': CORRIDOR_COLOR, 'line-width': ROUTE_WIDTH * 3, 'line-opacity': 0.25 }}
-            />
-            <Layer
-              id="corridor-line"
-              type="line"
-              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-              paint={{ 'line-color': CORRIDOR_COLOR, 'line-width': ROUTE_WIDTH }}
-            />
-          </GeoJSONSource>
-        ) : null}
-
-        {corridor.id
-          ? corridor.signals.map((signal) => (
-              <Marker key={signal.id} id={`signal-${signal.id}`} lngLat={[signal.lng, signal.lat]}>
-                <View style={[styles.signalDot, { backgroundColor: SIGNAL_COLOR[signal.state] }]} />
-              </Marker>
-            ))
-          : null}
-
-        {!corridor.plan && route.length > 1 && (
-          <GeoJSONSource
-            id="route"
-            data={{
-              type: 'Feature',
-              properties: {},
-              geometry: {
-                type: 'LineString',
-                coordinates: route.map((p) => [p.longitude, p.latitude]),
-              },
-            }}
-          >
-            <Layer
-              id="route-line"
-              type="line"
-              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-              paint={{ 'line-color': ROUTE_COLOR, 'line-width': ROUTE_WIDTH }}
-            />
-          </GeoJSONSource>
-        )}
-
-        {pane === 'around' && radarMode === 'map'
-          ? neighbours.map((n) => {
-              const [lat, lng] = reckon(n, frame);
-              return (
-                <Marker key={n.ref} id={`near-${n.ref}`} lngLat={[lng, lat]}>
-                  <View
-                    testID={`map-vehicle-${n.ref}`}
-                    style={[
-                      styles.nearDot,
-                      n.is_emergency && { backgroundColor: EMERGENCY_COLOR },
-                      n.warned && styles.nearWarned,
-                      { transform: [{ rotate: `${n.heading}deg` }] },
-                    ]}
-                  />
-                </Marker>
-              );
-            })
-          : null}
-
-        {destination && (
-          <Marker id="destination" lngLat={[destination.longitude, destination.latitude]}>
-            <View style={styles.destinationPin} />
-          </Marker>
-        )}
-      </Map>
+      <ShiftMap
+        here={here}
+        look={look}
+        onLook={setLook}
+        route={route}
+        corridor={corridor.plan}
+        signals={corridor.signals}
+        destination={destination}
+        neighbours={pane === 'around' && radarMode === 'map' ? neighbours : NOBODY}
+        onPick={pick}
+        padding={padding}
+      />
 
       {/* Alerts from traffic control, and the corridor strip when one is live. */}
-      {(alerts.length > 0 || corridor.id) && (
+      {(warnings.length > 0 || corridor.id) && (
         <View style={[styles.alertStack, { top: insets.top + TOP_BAR_CLEARANCE }]}>
           {corridor.id ? (
-            <View style={styles.corridorStrip}>
-              <View
-                style={[
-                  styles.signalLamp,
-                  { backgroundColor: upcoming ? SIGNAL_COLOR[upcoming.signal.state] : CORRIDOR_COLOR },
-                ]}
-              />
-              <View style={styles.flex}>
-                <Text style={styles.corridorTitle}>Green corridor active</Text>
-                <Text style={styles.alertText}>
-                  {upcoming
-                    ? `Next junction ${formatDistance(upcoming.distanceM)} · ${SIGNAL_LABEL[upcoming.signal.state]}`
-                    : corridor.signals.length > 0
-                      ? 'All junctions cleared'
-                      : 'Warning drivers ahead of you'}
-                </Text>
-              </View>
-              <Text style={styles.simulated}>SIM</Text>
-            </View>
+            <CorridorStrip
+              destination={destination?.name || 'your destination'}
+              next={corridor.next}
+              total={corridor.signals.length}
+            />
           ) : null}
-          {alerts.slice(0, 2).map((alert) => (
-            <View
-              key={alert.id}
-              style={[
-                styles.alertCard,
-                alert.severity === 'CRITICAL' && styles.alertCritical,
-              ]}
-            >
-              <Text style={styles.alertGlyph}>{CATEGORY_GLYPH[alert.category]}</Text>
-              <View style={styles.flex}>
-                <Text style={styles.alertCategory}>{alert.category}</Text>
-                <Text style={styles.alertText}>{alert.message}</Text>
-              </View>
-              <AccentAction
-                glyph="✕"
-                label="Dismiss alert"
-                onPress={() => dismiss(alert.id)}
-              />
-            </View>
+          {warnings.map((hazard) => (
+            <WarningCard key={hazard.id} hazard={hazard} onDismiss={dismiss} />
           ))}
         </View>
       )}
@@ -273,8 +146,8 @@ export default function Dashboard() {
             </Text>
           </View>
         </View>
-        {!follow && here ? (
-          <AccentAction glyph="◎" label="Recentre on my location" onPress={() => setFollow(true)} />
+        {look !== 'driver' && here ? (
+          <AccentAction glyph="◎" label="Recentre on my location" onPress={() => setLook('driver')} />
         ) : null}
         <AccentAction
           glyph="⏻"
@@ -358,7 +231,7 @@ export default function Dashboard() {
                   style={styles.result}
                   onPress={() => {
                     setQuery('');
-                    setFollow(false);
+                    setLook('route');
                     void goTo(place);
                   }}
                 >
@@ -382,7 +255,7 @@ export default function Dashboard() {
                         going.finding === s.key
                           ? 'Finding…'
                           : found
-                            ? `${found.name.split(',')[0]} · ${formatDistance(found.distanceMeters)}`
+                            ? `${found.name.split(',')[0]} · ${distanceWords(found.distanceMeters)}`
                             : s.label
                       }
                       selected={going.preset === s.key}
@@ -432,10 +305,10 @@ export default function Dashboard() {
                   ) : (
                     corridor.signals.map((signal) => (
                       <View key={signal.id} style={styles.signalRow}>
-                        <View style={[styles.signalDot, { backgroundColor: SIGNAL_COLOR[signal.state] }]} />
+                        <JunctionMark state={signal.state} />
                         <Text style={styles.resultName}>Junction {signal.seq}</Text>
                         <Text style={[type.muted, styles.flex]}>
-                          {formatDistance(Math.max(0, signal.along_m - corridor.progress))}
+                          {distanceWords(Math.max(0, signal.along_m - corridor.progress))}
                         </Text>
                         <Text style={styles.resultName}>{SIGNAL_LABEL[signal.state]}</Text>
                       </View>
@@ -572,24 +445,14 @@ function Coordinates({
   );
 }
 
+/** The same empty list every time, so the map is not redrawn for nothing. */
+const NOBODY: never[] = [];
+
 /** Height of the floating status bar plus a gap, below the status-bar inset. */
 const TOP_BAR_CLEARANCE = 76;
 
-function formatDistance(metres: number): string {
-  return metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres)} m`;
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.canvas },
-  nearDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 4,
-    backgroundColor: color.muted,
-    borderWidth: 1,
-    borderColor: color.canvas,
-  },
-  nearWarned: { borderWidth: 2, borderColor: color.accent },
   centre: { alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
 
@@ -622,52 +485,7 @@ const styles = StyleSheet.create({
     right: space.lg,
     gap: space.sm,
   },
-  alertCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    backgroundColor: color.surface,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: color.accent,
-    padding: space.md,
-    ...shadow.float,
-  },
-  alertCritical: { borderColor: color.danger },
-  corridorStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    backgroundColor: color.surface,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: CORRIDOR_COLOR,
-    padding: space.md,
-    ...shadow.float,
-  },
-  corridorTitle: { ...type.caption, color: CORRIDOR_COLOR },
-  signalLamp: { width: 22, height: 22, borderRadius: 11 },
-  // Always on screen while a corridor runs: the signal states are simulated.
-  simulated: { color: color.faint, fontSize: 10, fontWeight: '700', letterSpacing: 1 },
-  signalDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 2,
-    borderColor: color.canvas,
-  },
   signalRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  alertGlyph: { fontSize: 20 },
-  alertCategory: { ...type.caption, color: color.accent },
-  alertText: { color: color.ink, fontSize: 13, marginTop: 2 },
-  destinationPin: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: color.accent,
-    borderWidth: 3,
-    borderColor: color.canvas,
-  },
   statusVehicle: { color: color.ink, fontSize: 14, fontWeight: '700', letterSpacing: -0.2 },
   statusMeta: { color: color.muted, fontSize: 11 },
 

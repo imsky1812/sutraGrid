@@ -7,6 +7,7 @@
 import { render, screen } from '@testing-library/react-native';
 import { describeNeighbour, Radar } from '../src/Radar';
 import { project } from '../src/geo';
+import { day } from '../src/theme';
 import type { TrackedNeighbour } from '../src/surroundings';
 
 const HERE: [number, number] = [28.6139, 77.209];
@@ -41,7 +42,7 @@ const placed = (ref: string) => {
   return { left: flat.left as number, top: flat.top as number };
 };
 
-const CENTRE = SIZE / 2 - 7; // the dot is 14 wide, positioned by its corner
+const CENTRE = SIZE / 2 - 10; // the mark is 20 wide, positioned by its corner
 
 test('a vehicle ahead is drawn above the driver', async () => {
   const north = at(0, 200);
@@ -93,8 +94,12 @@ test('an emergency vehicle and a warned one are marked', async () => {
     const style = screen.getByTestId(`radar-vehicle-${ref}`).props.style;
     return Object.assign({}, ...style.filter(Boolean));
   };
-  expect(styleOf(amb.ref).backgroundColor).toBe('#22C55E');
+  // Red, because green means a corridor and nothing else. The label says it
+  // too, for anyone who cannot tell the two apart.
+  expect(styleOf(amb.ref).backgroundColor).toBe(day.redFill);
+  expect(screen.getByLabelText('Ambulance')).toBeTruthy();
   expect(styleOf(warned.ref).borderWidth).toBe(2);
+  expect(screen.getByLabelText('Vehicle, giving way')).toBeTruthy();
 });
 
 test('the driver is always on screen', async () => {

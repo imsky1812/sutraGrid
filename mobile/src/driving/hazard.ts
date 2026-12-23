@@ -64,8 +64,13 @@ export function nextHazard(alerts: Alert[], now: number): Hazard | null {
   const [first] = waiting;
   if (!first) return null;
 
-  const { tone, title, prefix } = kindOf(first);
-  return { id: first.id, tone, title, detail: detailOf(first.message, prefix), others: waiting.length - 1 };
+  return { ...toHazard(first), others: waiting.length - 1 };
+}
+
+/** One alert in the words a warning card shows. */
+export function toHazard(alert: Alert): Hazard {
+  const { tone, title, prefix } = kindOf(alert);
+  return { id: alert.id, tone, title, detail: detailOf(alert.message, prefix), others: 0 };
 }
 
 /** The message without the words the title already says. */
