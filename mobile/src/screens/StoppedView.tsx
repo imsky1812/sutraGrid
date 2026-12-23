@@ -29,7 +29,7 @@ const REPORTING: Record<Reporting, string> = {
 /** How much of the screen the panel takes when it is not pulled up. */
 export const REST = 0.44;
 
-/** Height of the card that names the vehicle, which the panel stops short of. */
+/** Height of the card that names the vehicle, at normal text size. */
 export const SHIFT_CARD = 76;
 
 /** For planning: everything the shift can do, on a panel over the map. */
@@ -72,7 +72,9 @@ export function StoppedView({
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const rest = Math.round(height * REST);
-  const pulledUp = Math.round(height - insets.top - space.md - SHIFT_CARD - space.sm);
+  // Large system text makes the card taller, and the tabs must stay below it.
+  const [card, setCard] = useState(SHIFT_CARD);
+  const pulledUp = Math.round(height - insets.top - space.md - space.sm) - card;
   const snapPoints = useMemo(() => [rest, pulledUp], [rest, pulledUp]);
 
   const [raised, setRaised] = useState(false);
@@ -121,7 +123,11 @@ export function StoppedView({
 
       {/* Over the panel, so that pulling it up cannot hide a warning. */}
       <View style={[styles.top, { top: insets.top + space.md, bottom: rest + space.md }]} pointerEvents="box-none">
-        <View style={styles.shift}>
+        <View
+          testID="shift-card"
+          style={styles.shift}
+          onLayout={(event) => setCard(Math.ceil(event.nativeEvent.layout.height))}
+        >
           <View style={styles.vehicle}>
             <Plate>{plate}</Plate>
             <Txt kind="small" tone={reporting === 'off' ? 'amber' : 'muted'} maxFontSizeMultiplier={1.4}>

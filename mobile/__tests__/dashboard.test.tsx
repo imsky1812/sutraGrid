@@ -117,6 +117,7 @@ jest.mock('../src/corridor', () => ({
 
 import { router } from 'expo-router';
 import Dashboard from '../app/dashboard';
+import { watchCorridor } from '../src/corridor';
 
 const vehicle = (overrides = {}) => ({
   id: 'veh-1',
@@ -351,6 +352,22 @@ describe('Dashboard', () => {
       await startOne();
       await screen.unmount();
       expect(mockEndCorridor).toHaveBeenCalledWith('corridor-1');
+    });
+
+    // The database closes it on arrival; the app only hears about it.
+    it('says so when the corridor closes on arrival', async () => {
+      await startOne();
+      const arrive = jest.mocked(watchCorridor).mock.lastCall![2];
+      await act(async () => arrive());
+      expect(screen.getByText('Arrived. Green corridor closed.')).toBeTruthy();
+      expect(screen.queryByText(/Next junction/)).toBeNull();
+    });
+
+    it('still opens when the junctions could not be looked up, and says what is missing', async () => {
+      mockPlanCorridor.mockResolvedValue({ ...PLAN, signals: [], signalsAvailable: false });
+      await startOne();
+      expect(screen.getByText(/Junction lookup is unavailable right now/)).toBeTruthy();
+      expect(mockStartCorridor).toHaveBeenCalled();
     });
 
     it('explains a refusal from the server', async () => {

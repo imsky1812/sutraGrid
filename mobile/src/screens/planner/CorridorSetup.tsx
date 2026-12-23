@@ -55,11 +55,16 @@ export function CorridorSetup({
                 accessibilityLabel={[`Junction ${signal.seq}`, state.toLowerCase(), far].filter(Boolean).join(', ')}
               >
                 <JunctionMark state={signal.state} />
-                <Txt kind="strong" style={styles.fill}>
-                  Junction {signal.seq}
-                </Txt>
-                {far ? <Txt tone="muted">{far}</Txt> : null}
-                <Txt kind="strong">{state}</Txt>
+                {/* Two lines when the text is too large for one. */}
+                <View style={styles.words}>
+                  <Txt kind="strong" style={styles.name}>
+                    Junction {signal.seq}
+                  </Txt>
+                  <View style={styles.state}>
+                    {far ? <Txt tone="muted">{far}</Txt> : null}
+                    <Txt kind="strong">{state}</Txt>
+                  </View>
+                </View>
               </View>
             );
           })}
@@ -95,7 +100,6 @@ export function CorridorSetup({
 
 const useStyles = makeStyles((t) => ({
   pane: { gap: space.md },
-  fill: { flex: 1 },
   locked: { backgroundColor: t.sunken, gap: space.xs },
   junction: {
     flexDirection: 'row',
@@ -105,4 +109,7 @@ const useStyles = makeStyles((t) => ({
     borderBottomWidth: 1,
     borderBottomColor: t.line,
   },
+  words: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md, paddingVertical: space.sm },
+  name: { flexGrow: 1 },
+  state: { flexDirection: 'row', gap: space.md },
 }));

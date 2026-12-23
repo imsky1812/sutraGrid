@@ -293,7 +293,7 @@ export function Tabs<K extends string>({
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.7}
-              maxFontSizeMultiplier={1.2}
+              maxFontSizeMultiplier={1.15}
               style={styles.tabText}
             >
               {item.label}
@@ -444,9 +444,11 @@ const useStyles = makeStyles((t) => ({
   tabOpen: { borderBottomColor: t.blueFill },
   tabText: { fontWeight: '600' },
 
-  choice: { flexDirection: 'row', gap: space.sm },
+  choice: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   choiceItem: {
-    flex: 1,
+    // Even widths, until large text needs a second line.
+    flexGrow: 1,
+    minWidth: '30%',
     minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
