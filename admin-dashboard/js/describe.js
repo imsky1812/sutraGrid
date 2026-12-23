@@ -61,6 +61,11 @@ export function describeEvent(e) {
   return { title: words.charAt(0).toUpperCase() + words.slice(1), detail: '', tone: 'plain' };
 }
 
+/** A row of the events table as an entry of the activity list. */
+export const eventEntry = (e) => ({
+  key: `event-${e.id}`, eventId: e.id, kind: e.kind, ...describeEvent(e), vehicleId: e.vehicle_id, at: Date.parse(e.occurred_at),
+});
+
 export const SIGNAL_LABEL = { WAITING: 'waiting', PREEMPT: 'clearing', GREEN: 'green', PASSED: 'passed' };
 const COMMAND_LABEL = { PREEMPT: 'pre-empt', HOLD_GREEN: 'hold green', RELEASE: 'release' };
 

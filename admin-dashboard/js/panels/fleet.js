@@ -1,13 +1,15 @@
 // The left rail: what needs attention, then the whole fleet.
 
 import { formatSeen } from '../../console-math.js';
-import { buildAttention } from '../attention.js';
+import { arrivals, buildAttention } from '../attention.js';
 import { APK_URL } from '../backend.js';
 import { SIMULATED } from '../corridors.js';
 import { corridorProgress, describeEvent, SIGNAL_LABEL } from '../describe.js';
-import { $, clear, el, keyed, plateEl, setText } from '../dom.js';
-import { countFilters, driverOf, groupFleet, isSpeeding, num, plateOf } from '../fleet.js';
+import { $, button, clear, el, keyed, plateEl, setText } from '../dom.js';
+import { countFilters, driverOf, groupFleet, isSpeeding, limitNow, num, overLimit, plateOf } from '../fleet.js';
+import { markHandled, undoHandled } from '../handled.js';
 import { icon, vehicleIcon } from '../icons.js';
+import { notify } from '../notify.js';
 import { vehicleHref } from '../router.js';
 import { entries, entryOf, on, plateFor, state } from '../store.js';
 
@@ -68,14 +70,52 @@ function attentionCard(item) {
     children.splice(1, 0, refs.track.node);
     children.push(el('p', { class: 'att-note', text: SIMULATED }));
   }
-  const node = el('a', { class: `att ${item.kind === 'corridor' ? 'corridor' : 'rule'}`, href: vehicleHref(item.vehicleId) }, children);
-  node.refs = refs;
-  return el('li', {}, [node]);
+  const link = el('a', { class: 'att-link', href: vehicleHref(item.vehicleId) }, children);
+  link.refs = refs;
+  const li = el('li', { class: `att ${item.kind === 'corridor' ? 'corridor' : 'rule'}` }, [link]);
+  // A corridor is under way until it ends; there is nothing to put away.
+  if (item.kind !== 'corridor' && state.isOperator) {
+    li.append(button('Handled', (e) => putAway(e.currentTarget, item.vehicleId, li.at), { kind: 'att-done', symbol: 'check' }));
+  }
+  return li;
+}
+
+let noteTimer = 0;
+/** What just happened to a card, with a way back while it is still in mind. */
+function note(text, action) {
+  clearTimeout(noteTimer);
+  const node = $('handled-note');
+  node.replaceChildren(el('span', { text }), ...(action ? [action] : []));
+  node.hidden = false;
+  noteTimer = setTimeout(() => (node.hidden = true), 10_000);
+}
+
+async function putAway(pressed, vehicleId, at) {
+  const plate = plateFor(vehicleId);
+  const undo = button('Undo', async () => {
+    try {
+      await undoHandled(vehicleId);
+      $('handled-note').hidden = true;
+    } catch (e) {
+      note(`Not undone. ${e.message}`);
+    }
+  });
+  pressed.disabled = true;
+  try {
+    await markHandled(vehicleId, at);
+    note(`${plate} marked handled.`, undo);
+    // The card and its button are about to go, and the keyboard's place with them.
+    undo.focus({ preventScroll: true });
+  } catch (e) {
+    pressed.disabled = false;
+    note(`Not marked. ${e.message}`);
+  }
 }
 
 function updateAttention(li, item) {
   const node = li.firstChild;
   const { plate, headline, detail, track } = node.refs;
+  li.at = item.at;
   setText(plate, plateFor(item.vehicleId));
   if (state.route.id === item.vehicleId) node.setAttribute('aria-current', 'true');
   else node.removeAttribute('aria-current');
@@ -90,10 +130,11 @@ function updateAttention(li, item) {
     return;
   }
   if (item.kind === 'speeding') {
-    const speed = num(entryOf(item.vehicleId)?.position.speed);
+    const entry = entryOf(item.vehicleId);
+    const { limit, place } = limitNow(entry.speeding);
     const breaks = item.events.length;
-    setText(headline, `${speed.toFixed(0)} km/h`);
-    setText(detail, `${Math.max(1, Math.round(speed - state.speedLimit))} over the ${state.speedLimit} limit.` +
+    setText(headline, `${num(entry.position.speed).toFixed(0)} km/h`);
+    setText(detail, `${Math.max(1, Math.round(overLimit(entry)))} over the ${limit.toFixed(0)} limit${place ? ` (${place})` : ''}.` +
       (breaks ? ` ${plural(breaks, 'rule break')} in 10 minutes.` : ''));
     return;
   }
@@ -103,13 +144,16 @@ function updateAttention(li, item) {
   setText(detail, [said.detail, formatSeen(latest.occurred_at)].filter(Boolean).join(', ') + (more ? `, and ${more} more` : ''));
 }
 
-let announced = new Set();
+const WORDS = { corridor: 'green corridor open', conflict: 'collision warning', speeding: 'speeding', breaks: 'rule break' };
+const heard = new Map(); // vehicle id -> the newest moment already announced
+let listening = false;
+
 function renderAttention() {
   const items = buildAttention({
     entries: entries(),
     corridors: [...state.corridors.values()].map((c) => c.corridor),
     events: state.events,
-    speedLimit: state.speedLimit,
+    handled: state.handled,
   });
   setText($('attention-count'), items.length ? String(items.length) : '');
   $('attention-clear').hidden = items.length > 0 || !state.ready;
@@ -117,12 +161,14 @@ function renderAttention() {
   document.title = `${items.length ? `(${items.length}) ` : ''}SUTRA Control`;
 
   // Read out what is new, not every change of speed.
-  const fresh = items.filter((i) => !announced.has(i.key));
-  announced = new Set(items.map((i) => i.key));
+  const fresh = arrivals(items, heard);
   if (fresh.length) {
-    const words = { corridor: 'green corridor open', conflict: 'collision warning', speeding: 'speeding', breaks: 'rule break' };
-    $('announce').textContent = fresh.map((i) => `${plateFor(i.vehicleId)}, ${words[i.kind]}`).join('. ');
+    const text = fresh.map((i) => `${plateFor(i.vehicleId)}, ${WORDS[i.kind]}`).join('. ');
+    $('announce').textContent = text;
+    // What was already going on when the console opened is not news.
+    if (listening) notify(text, fresh[0].vehicleId);
   }
+  listening ||= state.caughtUp;
 }
 
 // ---------------------------------------------------------------------------
@@ -155,16 +201,15 @@ function updateRow(li, entry, quiet) {
     symbol.title = type ? 'Emergency authorized' : '';
   }
   setText(status, quiet ? formatSeen(position.updated_at) : `${num(position.speed).toFixed(0)} km/h`);
-  status.classList.toggle('warn', isSpeeding(entry, state.speedLimit));
+  status.classList.toggle('warn', isSpeeding(entry));
   if (state.route.id === id) link.setAttribute('aria-current', 'true');
   else link.removeAttribute('aria-current');
 }
 
 function renderFleet() {
   const all = entries();
-  const options = { speedLimit: state.speedLimit, now: Date.now() };
-  const groups = groupFleet(all, { ...options, filter: state.filter, sort: state.sort, query: state.query });
-  const counts = countFilters(all, options);
+  const groups = groupFleet(all, { filter: state.filter, sort: state.sort, query: state.query });
+  const counts = countFilters(all);
   [...$('filters').children].forEach((chip) => {
     setText(chip.lastElementChild, String(counts[chip.dataset.filter]));
     chip.setAttribute('aria-pressed', String(state.filter === chip.dataset.filter));

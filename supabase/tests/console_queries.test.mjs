@@ -35,7 +35,7 @@ function queriesIn(file) {
       columns: [
         ...(literal ?? constants.get(name) ?? '').split(',').map((c) => c.trim()).filter(Boolean),
         ...all(chain, /\.(?:eq|gte|lte|gt|lt|is|in|order)\('(\w+)'/g).flat(),
-        ...all(chain, /\.insert\(\{([^}]*)\}/g).flatMap(([body]) => keysOf(body)),
+        ...all(chain, /\.(?:insert|upsert)\(\{([^}]*)\}/g).flatMap(([body]) => keysOf(body)),
       ],
     };
   });
@@ -58,8 +58,8 @@ describe('what the console asks the database', () => {
 
   test('the queries were found', () => {
     assert.deepEqual([...new Set(queries.map((q) => q.table))].sort(), [
-      'alert_receipts', 'alerts', 'corridor_route_points', 'corridor_signals', 'corridor_warnings', 'corridors',
-      'emergency_grants', 'events', 'operators', 'position_history', 'settings', 'signal_commands',
+      'alert_receipts', 'alerts', 'attention_handled', 'corridor_route_points', 'corridor_signals', 'corridor_warnings', 'corridors',
+      'emergency_grants', 'events', 'operators', 'position_history', 'signal_commands',
       'vehicle_positions', 'vehicles', 'violations', 'zones',
     ]);
     assert.ok(queries.find((q) => q.table === 'alerts' && q.columns.includes('severity')));
@@ -75,6 +75,15 @@ describe('what the console asks the database', () => {
     assert.deepEqual(wrong, []);
   });
 
+  // Asking for more is not an error: the answer is just cut short, and the
+  // rule-break map showed 1,000 breaks as if they were all of them.
+  test('no query asks for more rows than the server gives at once', () => {
+    const [[most]] = all(read('supabase/config.toml'), /^max_rows = (\d+)/gm);
+    const asked = sources.flatMap((file) => all(read(file), /\.limit\((\d+)\)/g).map(([n]) => [file, Number(n)]));
+    assert.ok(asked.length > 0);
+    assert.deepEqual(asked.filter(([, n]) => n > Number(most)), []);
+  });
+
   test('a zone is saved with columns that exist', async () => {
     const [[body]] = all(read('admin-dashboard/js/panels/zones.js'), /const fields = \{([\s\S]*?)\n\s*\};/g);
     const columns = all(body, /\b(\w+): /g).flat();
@@ -84,7 +93,7 @@ describe('what the console asks the database', () => {
 
   test('every function takes the arguments it is given', async () => {
     const calls = sources.flatMap((file) => all(read(file), /\.rpc\('(\w+)', \{([\s\S]*?)\}\)/g));
-    assert.deepEqual(calls.map(([name]) => name).sort(), ['set_emergency_authorization', 'vehicle_trips']);
+    assert.deepEqual([...new Set(calls.map(([name]) => name))].sort(), ['set_emergency_authorization', 'vehicle_trips']);
     for (const [name, body] of calls) {
       const { rows } = await db.query(
         `select proargnames as names, has_function_privilege('authenticated', oid, 'execute') as allowed

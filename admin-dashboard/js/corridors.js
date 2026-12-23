@@ -3,10 +3,11 @@
 // The route and the drivers warned are real. The signal states are SIMULATED:
 // SUTRA does not control traffic lights, and every view of a corridor says so.
 
-import { fetchAll, supabase } from './backend.js';
+import { supabase } from './backend.js';
 import { SIGNAL_LABEL } from './describe.js';
 import { el } from './dom.js';
 import { frame, lineFeature, pin, removeOverlay, ROUND, setOverlay } from './map.js';
+import { fetchAll } from './pages.js';
 import { changed, log, state } from './store.js';
 import { token } from './theme.js';
 

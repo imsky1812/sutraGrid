@@ -78,3 +78,23 @@ export function deliveryStatus(alert, receipts, { liveCount = 0, targetOffline =
     text: `Received in ${n} app${n === 1 ? '' : 's'}${liveCount ? `, ${liveCount} live now` : ''}`,
   };
 }
+
+/**
+ * Tells a deliberate second press from a late one, and from the other half of a
+ * double-click, which would otherwise confirm whatever it asked about.
+ */
+export function secondPress({ within = 4000, apart = 400 } = {}) {
+  let first = -Infinity;
+  return {
+    /** True when this press confirms the one before it. */
+    press(now = Date.now()) {
+      const since = now - first;
+      if (since < apart) return false;
+      first = since < within ? -Infinity : now;
+      return since < within;
+    },
+    reset() {
+      first = -Infinity;
+    },
+  };
+}

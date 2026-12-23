@@ -2,7 +2,9 @@
 // can carry a message for the driver and a speed limit the database enforces.
 
 import { supabase } from './backend.js';
-import { frame, onMapClick, removeOverlay, setOverlay } from './map.js';
+import { el } from './dom.js';
+import { frame, lineFeature, onMapClick, pin, removeOverlay, setOverlay } from './map.js';
+import { edgesCross, insertAt } from './outline.js';
 import { changed, log, state } from './store.js';
 import { token } from './theme.js';
 
@@ -71,44 +73,112 @@ export async function deleteZone(zone) {
   await loadZones();
 }
 
+/** How far an arrow key moves a corner, in metres. */
+const NUDGE_M = 5;
+const NUDGE = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+
 /**
- * Collect corners from clicks on the map. The corners live here, outside the
- * form, so the outline and the count can never disagree.
+ * An outline being drawn, or a saved one being changed: click the map to add a
+ * corner, drag one to move it, press Delete to remove it. The corners live here,
+ * outside the form, so what is drawn and what is saved can never disagree.
+ *
+ * @param {(is: { count: number, crossed: boolean, chosen: boolean, changes: number }) => void} onChange
+ * @param {[number, number][]} saved  The corners of the zone being changed, if any.
  */
-export function drawOutline(onChange) {
-  const points = [];
-  const repaint = () => {
-    const coords = points.map((p) => [p.lng, p.lat]);
-    const features = coords.map((c) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: c } }));
-    if (coords.length > 1) {
-      const line = coords.length > 2 ? [...coords, coords[0]] : coords;
-      features.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } });
-    }
-    setOverlay('draft', { type: 'FeatureCollection', features }, () => [
-      { type: 'line', paint: { 'line-color': token('--violet-fill'), 'line-width': 3 } },
-      {
-        type: 'circle',
-        filter: ['==', '$type', 'Point'],
-        paint: {
-          'circle-radius': 6, 'circle-color': token('--panel'),
-          'circle-stroke-color': token('--violet-fill'), 'circle-stroke-width': 3,
-        },
-      },
-    ]);
-    onChange(points.length);
+export function drawOutline(onChange, saved = []) {
+  let points = saved.map(([lat, lng]) => ({ lat, lng }));
+  let handles = [];
+  let chosen = null; // the index of the corner last clicked
+  const past = []; // the corners before each change
+
+  const paint = () => {
+    const crossed = edgesCross(points);
+    const closed = points.length > 2 ? [...points, points[0]] : points;
+    const line = { ...lineFeature(closed), properties: { crossed } };
+    setOverlay('draft', { type: 'FeatureCollection', features: points.length > 1 ? [line] : [] }, () => [{
+      type: 'line',
+      paint: { 'line-color': ['case', ['get', 'crossed'], token('--amber-fill'), token('--violet-fill')], 'line-width': 3 },
+    }]);
+    onChange({ count: points.length, crossed, chosen: chosen !== null, changes: past.length });
   };
+
+  /** A handle for each corner. Rebuilt when corners come or go, never mid-drag. */
+  const placeHandles = () => {
+    handles.forEach((marker) => marker.remove());
+    handles = points.map((point, i) => {
+      const node = el('button', {
+        class: 'corner', 'aria-label': `Corner ${i + 1} of ${points.length}`, 'aria-pressed': String(chosen === i),
+        onclick: (e) => {
+          e.stopPropagation(); // the map would add another corner here
+          choose(i);
+        },
+        onkeydown: (e) => press(e, i),
+      });
+      const marker = pin(node, point);
+      if (!marker) return null;
+      marker.setDraggable(true);
+      marker.on('dragstart', remember);
+      marker.on('drag', () => {
+        const { lat, lng } = marker.getLngLat();
+        points[i] = { lat, lng };
+        paint();
+      });
+      return marker;
+    }).filter(Boolean);
+  };
+  const redraw = () => {
+    placeHandles();
+    paint();
+  };
+
+  const remember = () => past.push([...points]);
+  const focus = (i) => handles[i]?.getElement().focus({ preventScroll: true });
+  function choose(i) {
+    chosen = i;
+    redraw();
+    focus(i);
+  }
+  function removeAt(i) {
+    remember();
+    points = points.filter((_, other) => other !== i);
+    chosen = null;
+    redraw();
+    focus(Math.min(i, points.length - 1));
+  }
+  function press(e, i) {
+    const by = NUDGE[e.key];
+    if (!by && e.key !== 'Delete' && e.key !== 'Backspace') return;
+    e.preventDefault();
+    e.stopPropagation(); // the arrow keys also move the map
+    if (!by) return void removeAt(i);
+    remember();
+    const { lat, lng } = points[i];
+    points[i] = { lat: lat + (by[0] * NUDGE_M) / 111_320, lng: lng + (by[1] * NUDGE_M) / (111_320 * Math.cos((lat * Math.PI) / 180)) };
+    handles[i].setLngLat(points[i]);
+    paint();
+  }
+
   const stopClicks = onMapClick((point) => {
-    points.push(point);
-    repaint();
+    remember();
+    // Drawing goes round in order; a finished outline is added to where clicked.
+    points = points.toSpliced(saved.length ? insertAt(points, point) : points.length, 0, point);
+    chosen = null;
+    redraw();
   });
+  redraw();
+
   return {
     polygon: () => points.map((p) => [p.lat, p.lng]),
+    changed: () => past.length > 0,
     undo() {
-      points.pop();
-      repaint();
+      points = past.pop() ?? points;
+      chosen = null;
+      redraw();
     },
+    removeChosen: () => chosen !== null && removeAt(chosen),
     stop() {
       stopClicks();
+      handles.forEach((marker) => marker.remove());
       removeOverlay('draft');
     },
   };

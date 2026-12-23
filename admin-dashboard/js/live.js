@@ -4,8 +4,9 @@
 import { supabase } from './backend.js';
 import { loadRecentAlerts, onAlert, onReceipt } from './alerts.js';
 import { loadCorridors, onCorridorChange, onSignalChange, onSignalCommand, onWarning } from './corridors.js';
-import { describeEvent } from './describe.js';
+import { eventEntry } from './describe.js';
 import { driverOf, isStale } from './fleet.js';
+import { loadHandled, onHandled } from './handled.js';
 import { changed, log, state, vehicleOf } from './store.js';
 
 /** Safety net: how often positions are read again regardless of Realtime. */
@@ -92,7 +93,7 @@ function forget(id) {
 
 /** Read what the console should be showing. One row per vehicle, so cheap. */
 export async function reconcile() {
-  const { data, error } = await supabase.from('vehicle_positions').select('*');
+  const [{ data, error }] = await Promise.all([supabase.from('vehicle_positions').select('*'), loadSpeeding()]);
   if (error) return setConnection('Cannot reach the server', false);
 
   const present = new Set((data ?? []).map((p) => p.vehicle_id));
@@ -105,6 +106,29 @@ export async function reconcile() {
   if (Date.now() - directoryAt > DIRECTORY_MS) loadDirectory();
   countViolations();
   return undefined;
+}
+
+/** The speeding breaks still open, each with the limit it was broken against. */
+async function loadSpeeding() {
+  const { data, error } = await supabase
+    .from('violations')
+    .select('id, vehicle_id, kind, speed_limit, occurred_at, cleared_at, detail')
+    .eq('kind', 'SPEEDING')
+    .is('cleared_at', null);
+  if (error) return; // what is known already still stands
+  state.speeding = new Map(data.map((v) => [v.vehicle_id, v]));
+  changed('fleet');
+}
+
+function onViolation({ eventType, new: v }) {
+  if (eventType === 'INSERT') {
+    state.violations = (state.violations ?? 0) + 1;
+    changed('violations');
+  }
+  if (v?.kind !== 'SPEEDING') return;
+  if (!v.cleared_at) state.speeding.set(v.vehicle_id, v);
+  else if (state.speeding.get(v.vehicle_id)?.id === v.id) state.speeding.delete(v.vehicle_id);
+  changed('fleet');
 }
 
 async function countViolations() {
@@ -126,19 +150,19 @@ function addEvent(e) {
   state.events.push(e);
   state.events.sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at));
   state.events.length = Math.min(state.events.length, EVENTS_KEPT);
-  const { title, detail, tone } = describeEvent(e);
-  log({ key: `event-${e.id}`, tone, title, detail, vehicleId: e.vehicle_id, at: e.occurred_at });
+  log(eventEntry(e));
   ensureKnown(e.vehicle_id);
   changed('events');
 }
 
-/** So a console opened, or reconnected, mid-shift has context. */
+/** So a console opened, or reconnected, mid-shift has context. As many as are
+ *  kept, so a long time offline leaves no gap in the middle of the list. */
 async function loadRecentEvents() {
   const { data } = await supabase
     .from('events')
     .select('id, vehicle_id, kind, occurred_at, detail')
     .order('occurred_at', { ascending: false })
-    .limit(60);
+    .limit(EVENTS_KEPT);
   (data ?? []).forEach(addEvent);
 }
 
@@ -167,12 +191,8 @@ function scheduleRejoin() {
 }
 
 /** Everything that produced no event while nobody was listening. */
-function catchUp() {
-  reconcile();
-  loadRecentEvents();
-  loadRecentAlerts();
-  loadCorridors();
-}
+const catchUp = () =>
+  Promise.all([reconcile(), loadRecentEvents(), loadRecentAlerts(), loadCorridors(), loadHandled()]);
 
 function subscribe() {
   clearTimeout(rejoinTimer);
@@ -189,10 +209,8 @@ function subscribe() {
   current = channel;
   const listen = (event, table, fn) => channel.on('postgres_changes', { event, schema: 'public', table }, fn);
   listen('*', 'vehicle_positions', (p) => (p.eventType === 'DELETE' ? forget(p.old?.vehicle_id) : applyPosition(p.new)));
-  listen('INSERT', 'violations', () => {
-    state.violations = (state.violations ?? 0) + 1;
-    changed('violations');
-  });
+  listen('*', 'violations', onViolation);
+  listen('*', 'attention_handled', onHandled);
   listen('INSERT', 'events', (p) => addEvent(p.new));
   listen('INSERT', 'alerts', (p) => onAlert(p.new));
   listen('INSERT', 'alert_receipts', (p) => onReceipt(p.new));
@@ -217,7 +235,11 @@ function subscribe() {
 }
 
 export function startLive() {
-  catchUp(); // not left to Realtime, which may never connect
+  // Not left to Realtime, which may never connect.
+  catchUp().finally(() => {
+    state.caughtUp = true;
+    changed('fleet');
+  });
   subscribe();
 
   // Realtime is the fast path, not the only one. After a sleep, a tunnel or an

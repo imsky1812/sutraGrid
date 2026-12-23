@@ -3,10 +3,13 @@
 
 import { supabase } from './backend.js';
 import { removeOverlay, setOverlay } from './map.js';
+import { fetchAll } from './pages.js';
 import { changed, log, state } from './store.js';
 import { theme } from './theme.js';
 
 const DAYS = 30;
+/** More than a map can show apart, and few enough to load in a few seconds. */
+const MOST = 20_000;
 
 // All amber, since red means an emergency vehicle. Denser is darker by day and
 // brighter by night, so it stands out from either map.
@@ -32,22 +35,27 @@ export async function toggleHeatmap() {
     state.heat = false;
     return changed('heat');
   }
-  const { data, error } = await supabase
-    .from('violations')
-    .select('lat, lng, speed, speed_limit, kind')
-    .gte('occurred_at', new Date(Date.now() - DAYS * 86_400_000).toISOString())
-    .limit(5000);
-  if (error) return log({ tone: 'warn', title: 'Could not load the rule-break map', detail: error.message });
+  const since = new Date(Date.now() - DAYS * 86_400_000).toISOString();
+  let data;
+  try {
+    data = await fetchAll(() => supabase
+      .from('violations')
+      .select('lat, lng, speed, speed_limit, kind')
+      .gte('occurred_at', since)
+      .order('id', { ascending: false }), MOST);
+  } catch (e) {
+    return log({ tone: 'warn', title: 'Could not load the rule-break map', detail: e.message });
+  }
 
   setOverlay('heat', {
     type: 'FeatureCollection',
-    features: (data ?? []).map((v) => ({
+    features: data.map((v) => ({
       type: 'Feature',
       // One run at 140 km/h outweighs ten at 82.
       properties: { weight: Math.min(Math.max((Number(v.speed) - Number(v.speed_limit)) / 40, 0.15), 1) },
       geometry: { type: 'Point', coordinates: [v.lng, v.lat] },
     })),
   }, layers);
-  state.heat = { count: data?.length ?? 0, days: DAYS };
+  state.heat = { count: data.length, days: DAYS, partial: data.length >= MOST };
   return changed('heat');
 }

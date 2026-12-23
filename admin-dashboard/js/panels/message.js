@@ -3,7 +3,7 @@
 
 import { deliveryStatus, formatSeen } from '../../console-math.js';
 import { recentAlerts, recipientOf, sendAlert } from '../alerts.js';
-import { button, el, keyed, labelled, select, setText } from '../dom.js';
+import { button, confirming, el, keyed, labelled, select, setText } from '../dom.js';
 import { driverOf, isStale, plateOf } from '../fleet.js';
 import { panelHead } from './head.js';
 import { entries, on, state } from '../store.js';
@@ -11,11 +11,16 @@ import { entries, on, state } from '../store.js';
 const CATEGORIES = [['CONGESTION', 'Congestion ahead'], ['HAZARD', 'Hazard'], ['RULE', 'Rule broken'], ['MESSAGE', 'Message']];
 const SEVERITIES = [['INFO', 'Information'], ['WARNING', 'Warning'], ['CRITICAL', 'Critical']];
 
+/** In the list of recipients, apart from every vehicle's own id. */
+const EVERYONE = 'everyone';
+
 const liveCount = () => entries().filter((e) => !isStale(e.position)).length;
 
 /** Who will see it, said before sending rather than discovered after. */
-function reach(vehicleId) {
-  if (vehicleId) {
+function reach(to) {
+  if (!to) return { ok: true, text: '' };
+  if (to !== EVERYONE) {
+    const vehicleId = to;
     const position = state.positions.get(vehicleId);
     if (position && !isStale(position)) return { ok: true, text: 'Live. The driver sees this within seconds.' };
     const seen = position ? `Offline, last seen ${formatSeen(position.updated_at)}.` : 'Has not reported yet.';
@@ -29,12 +34,13 @@ function reach(vehicleId) {
 
 /**
  * The form. Built once and never redrawn, so nothing typed is lost; only the
- * line about who will see it changes. Without `vehicleId` it asks who for.
+ * line about who will see it changes. Without `vehicleId` it asks who for, with
+ * nobody chosen to begin with, and the whole fleet takes a second press: it used
+ * to be the starting choice, one press away from every driver.
  */
 export function composer({ vehicleId = null, onSent } = {}) {
-  const to = vehicleId ? null : select([['', 'Whole fleet'],
-    ...entries().sort((a, b) => plateOf(a.vehicle).localeCompare(plateOf(b.vehicle)))
-      .map((e) => [e.id, `${plateOf(e.vehicle)}, ${driverOf(e.vehicle)}`])]);
+  const to = vehicleId ? null : select([['', 'Choose who gets this'], [EVERYONE, 'Whole fleet'],
+    ...[...state.vehicles.values()].map((v) => [v.id, `${plateOf(v)}, ${driverOf(v)}`])]);
   const target = () => vehicleId ?? to.value;
 
   const category = select(CATEGORIES, 'MESSAGE');
@@ -44,29 +50,49 @@ export function composer({ vehicleId = null, onSent } = {}) {
   const status = el('p', { class: 'warn', role: 'alert' });
   const send = button('Send alert', undefined, { kind: 'primary', type: 'submit' });
 
+  const everyone = confirming((armed) => {
+    const all = target() === EVERYONE;
+    setText(send.lastChild, !all ? 'Send alert' : armed ? 'Press again to send to every driver' : 'Send to every driver');
+    send.classList.toggle('armed', armed);
+  });
+
   const update = () => {
     const { ok, text } = reach(target());
     setText(who, text);
     who.className = `small ${ok ? 'muted' : 'warn'}`;
   };
-  to?.addEventListener('change', update);
+  to?.addEventListener('change', () => {
+    everyone.reset();
+    status.textContent = '';
+    update();
+  });
+  message.addEventListener('input', everyone.reset); // confirmed for these words only
   update();
 
   const form = el('form', {
     class: 'form',
     onsubmit: async (e) => {
       e.preventDefault();
+      if (!target()) {
+        status.textContent = 'Choose who gets this first.';
+        to.focus();
+        return;
+      }
       const text = message.value.trim();
       if (!text) {
         status.textContent = 'Write a message first.';
         message.focus();
         return;
       }
-      send.disabled = true;
       status.textContent = '';
+      if (target() === EVERYONE && !everyone.press()) return;
+      send.disabled = true;
       try {
-        await sendAlert({ vehicleId: target(), category: category.value, severity: severity.value, message: text });
+        await sendAlert({ vehicleId: target() === EVERYONE ? null : target(), category: category.value, severity: severity.value, message: text });
         message.value = '';
+        if (to) to.value = '';
+        everyone.reset();
+        update();
         onSent?.();
       } catch (err) {
         status.textContent = `Not sent. ${err.message}`;

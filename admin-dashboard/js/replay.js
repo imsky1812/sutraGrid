@@ -1,12 +1,13 @@
 // Playing one trip back on the map, with its rule breaks pinned where they
 // happened.
 
-import { formatDuration, positionAt } from '../replay-math.js';
-import { fetchAll, supabase } from './backend.js';
+import { formatDuration, positionAt, speedingAt } from '../replay-math.js';
+import { supabase } from './backend.js';
 import { describeViolation } from './describe.js';
 import { $, clear, el, iconButton, select, setText } from './dom.js';
 import { icon } from './icons.js';
 import { frame, lineFeature, mapReady, pin, removeOverlay, ROUND, setOverlay, unfollow } from './map.js';
+import { fetchAll } from './pages.js';
 import { changed, plateFor, state } from './store.js';
 import { token } from './theme.js';
 
@@ -45,12 +46,12 @@ function message(text, className = 'muted') {
 }
 
 function draw() {
-  const { points, t, marker, clock, speed, slider } = replay;
+  const { points, violations, t, marker, clock, speed, slider } = replay;
   const here = positionAt(points, t);
   marker.setLngLat([here.lng, here.lat]);
   setText(clock, clockText(t));
   setText(speed, `${Math.round(here.speed)} km/h`);
-  speed.classList.toggle('warn', here.speed > state.speedLimit);
+  speed.classList.toggle('warn', speedingAt(violations, t));
   slider.value = String(Math.round(t - points[0].t));
 }
 
@@ -127,7 +128,7 @@ export async function startReplay(vehicleId, trip) {
   const speed = el('span', { class: 'replay-speed' });
 
   replay = {
-    points, play, slider, clock, speed,
+    points, violations, play, slider, clock, speed,
     pins: violations.map((v) => pin(el('span', { class: 'break-pin', title: `${describeViolation(v).headline}. ${describeViolation(v).why}` }), v)),
     marker: pin(el('span', { class: 'replay-dot' }), points[0]),
     t: points[0].t, rate: 10, playing: false, frame: 0, last: 0,

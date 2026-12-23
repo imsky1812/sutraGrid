@@ -66,6 +66,7 @@
       <a href="#/message" data-route="message" data-operator>Message fleet</a>
     </nav>
     <p id="connection" class="connection" role="status"></p>
+    <button class="icon-btn" id="notify" type="button"></button>
     <button class="icon-btn" id="theme" type="button"></button>
     <button class="icon-btn" id="sign-out" type="button"></button>
   </header>
@@ -75,6 +76,7 @@
       <h2 id="attention-title">Needs attention <span id="attention-count" class="count"></span></h2>
       <p id="attention-clear" class="muted" hidden>Nothing right now.</p>
       <ul id="attention-list"></ul>
+      <p id="handled-note" class="handled-note" role="status" hidden></p>
       <p id="announce" class="sr-only" aria-live="polite"></p>
     </section>
 
@@ -103,9 +105,24 @@
     </section>
 
     <section id="activity" role="tabpanel" aria-labelledby="tab-activity" hidden>
-      <p id="week-breaks" class="muted empty"></p>
+      <div class="find">
+        <label class="search"><input class="field" id="activity-search" type="search" placeholder="Plate or driver" aria-label="Search activity by plate or driver"></label>
+        <select class="field" id="activity-kind" aria-label="Kind of activity">
+          <option value="all">Everything</option>
+          <option value="breaks">Rule breaks</option>
+          <option value="zones">Zones</option>
+          <option value="corridors">Corridors</option>
+        </select>
+      </div>
+      <div class="week-row">
+        <p id="week-breaks" class="muted small"></p>
+        <button class="btn" id="week-report" type="button"><span>Weekly report</span></button>
+      </div>
+      <p id="activity-problem" class="warn small week-problem" role="alert"></p>
       <p id="activity-empty" class="muted empty">Nothing has happened yet.</p>
       <ul id="activity-list"></ul>
+      <button class="btn" id="activity-older" type="button">Show older</button>
+      <p id="activity-end" class="muted small empty" hidden>That is everything kept.</p>
     </section>
 
     <p id="demo-note" class="demo-note" hidden>This is a demo with made-up vehicles. <span>Try anything: it resets when you reload.</span></p>

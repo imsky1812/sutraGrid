@@ -20,6 +20,7 @@ import { mountMessage } from './js/panels/message.js';
 import { mountVehicle } from './js/panels/vehicle.js';
 import { mountZones } from './js/panels/zones.js';
 import { stopReplay } from './js/replay.js';
+import { startNotify } from './js/notify.js';
 import { go, parseRoute } from './js/router.js';
 import { changed, on, state } from './js/store.js';
 import { theme, toggleTheme } from './js/theme.js';
@@ -92,6 +93,8 @@ function wireShell() {
   drawConnection();
   on(['connection'], drawConnection);
 
+  startNotify();
+
   $('fit').prepend(icon('fit'));
   $('fit').addEventListener('click', () => {
     unfollow();
@@ -108,7 +111,7 @@ function wireShell() {
   on(['heat'], () => {
     heat.setAttribute('aria-pressed', String(!!state.heat));
     heat.lastChild.textContent = state.heat
-      ? `${state.heat.count} rule breaks in ${state.heat.days} days`
+      ? state.heat.partial ? `Newest ${state.heat.count.toLocaleString()} rule breaks` : `${state.heat.count.toLocaleString()} rule breaks in ${state.heat.days} days`
       : 'Rule-break map';
   });
 
@@ -134,14 +137,12 @@ async function checkOperator() {
 let started = null;
 
 async function start() {
-  const [isOperator, user, limit] = await Promise.all([
+  const [isOperator, user] = await Promise.all([
     checkOperator(),
     supabase.auth.getUser(),
-    supabase.from('settings').select('value').eq('key', 'speed_limit_kmh').maybeSingle(),
   ]);
   state.isOperator = isOperator;
   state.uid = user.data.user?.id ?? null;
-  state.speedLimit = Number(limit.data?.value) || 80;
 
   $('gate').hidden = true;
   $('console').hidden = false;

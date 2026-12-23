@@ -1,6 +1,6 @@
 // Zones: the list, and the form for drawing or editing one.
 
-import { button, confirmButton, el, labelled, select } from '../dom.js';
+import { button, confirmButton, el, labelled, select, setText } from '../dom.js';
 import { go } from '../router.js';
 import { log, on, state } from '../store.js';
 import { deleteZone, drawOutline, frameZone, saveZone, ZONE_KINDS } from '../zones.js';
@@ -90,23 +90,21 @@ function mountForm(root, zone) {
   const problem = el('p', { class: 'warn', role: 'alert' });
   const save = button(zone ? 'Save changes' : 'Save zone', undefined, { kind: 'primary', type: 'submit' });
 
-  // A new zone is drawn while the form is open; an existing outline stays.
-  const corners = el('p');
-  const undo = button('Undo last corner', () => outline.undo());
-  const outline = zone ? null : drawOutline((n) => {
-    corners.textContent = n < 3
-      ? `Click the map to place each corner. ${n} of at least 3 placed.`
-      : `${n} corners placed. Click to add more, or save.`;
-    undo.disabled = n === 0;
-    save.disabled = n < 3;
-  });
-  if (outline) {
-    corners.textContent = 'Click the map to place each corner. 0 of at least 3 placed.';
-    undo.disabled = true;
-    save.disabled = true;
-  } else {
-    frameZone(zone);
-  }
+  // The outline is drawn on the map while the form is open. Without a map, the
+  // rest of a saved zone can still be changed.
+  const corners = el('p', { role: 'status' });
+  const undo = button('Undo', () => outline.undo());
+  const removeCorner = button('Remove corner', () => outline.removeChosen());
+  if (zone) frameZone(zone);
+  const outline = zone && !mapReady() ? null : drawOutline(({ count, crossed, chosen, changes }) => {
+    setText(corners, crossed ? 'Two edges cross, which would leave part of the zone out. Move or remove a corner.'
+      : count < 3 ? `Click the map to place each corner. ${count} of at least 3 placed.`
+        : `${count} corners. Drag one to move it, or click the map to add one.`);
+    corners.classList.toggle('warn', crossed);
+    undo.disabled = changes === 0;
+    removeCorner.disabled = !chosen;
+    save.disabled = crossed || count < 3;
+  }, zone?.polygon);
 
   const form = el('form', {
     class: 'form',
@@ -127,7 +125,7 @@ function mountForm(root, zone) {
       const fields = {
         name: name.value.trim(), kind: kind.value,
         alert_message: message.value.trim() || null, speed_limit_kmh: kmh,
-        ...(outline && { polygon: outline.polygon() }),
+        ...(outline?.changed() && { polygon: outline.polygon() }),
       };
       try {
         await saveZone(fields, zone?.id);
@@ -140,7 +138,7 @@ function mountForm(root, zone) {
       return undefined;
     },
   }, [
-    outline && el('div', { class: 'corners' }, [corners, undo]),
+    outline && el('div', { class: 'corners' }, [corners, el('div', { class: 'actions' }, [undo, removeCorner])]),
     labelled('Name', name),
     el('div', { class: 'pair' }, [labelled('Kind', kind), labelled('Speed limit, km/h', limit)]),
     labelled('Tell drivers on the way in', message),

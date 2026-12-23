@@ -52,7 +52,7 @@ function statusBlock(id) {
       // A phone that died at 60 km/h is not still doing 60 km/h.
       setText(speed, stale ? 'Offline' : now.toFixed(0));
       setText(unit, stale ? '' : 'km/h');
-      speed.classList.toggle('warn', isSpeeding(entry, state.speedLimit));
+      speed.classList.toggle('warn', isSpeeding(entry));
       const heading = num(position.heading, -1);
       const going = now >= 2 && heading >= 0 ? `Heading ${compass(heading)}` : 'Not moving';
       setText(line, stale

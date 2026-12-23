@@ -14,6 +14,10 @@ const OUTLINE = {
   follow: 'M12 5a7 7 0 1 0 0 14a7 7 0 0 0 0-14M12 2v5M12 17v5M2 12h5M17 12h5',
   heat: 'M12 3l9 5-9 5-9-5zM4 13l8 4.5L20 13M4 17l8 4.5L20 17',
   chevron: 'M9 5l7 7-7 7',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
+  belloff: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4M4 3l16 18',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  download: 'M12 4v11M7.5 11L12 15.5 16.5 11M5 20h14',
 };
 const SOLID = {
   play: 'M7 4.5v15l13-7.5z',

@@ -3,11 +3,12 @@
 // Telemetry and alert text are untrusted. Everything here places strings with
 // textContent; nothing is ever parsed as HTML.
 
+import { secondPress } from '../console-math.js';
 import { icon } from './icons.js';
 
 export const $ = (id) => document.getElementById(id);
 
-const PROPS = new Set(['type', 'value', 'placeholder', 'href', 'title', 'disabled', 'hidden', 'min', 'max', 'maxLength', 'rows', 'name', 'autocomplete', 'required', 'tabIndex']);
+const PROPS = new Set(['type', 'value', 'placeholder', 'href', 'download', 'title', 'disabled', 'hidden', 'min', 'max', 'maxLength', 'rows', 'name', 'autocomplete', 'required', 'tabIndex']);
 
 /** el('button', { class: 'btn', text: 'Send', onclick: fn, 'aria-label': 'x' }, [children]) */
 export function el(tag, props = {}, children = []) {
@@ -50,30 +51,42 @@ export function select(options, value) {
   return node;
 }
 
+/** Waiting for a second press. `show(armed)` draws whether one is awaited. */
+export function confirming(show) {
+  const second = secondPress();
+  let timer = 0;
+  const reset = () => {
+    clearTimeout(timer);
+    second.reset();
+    show(false);
+  };
+  return {
+    reset,
+    press() {
+      if (second.press()) {
+        reset();
+        return true;
+      }
+      clearTimeout(timer);
+      timer = setTimeout(reset, 4000);
+      show(true);
+      return false;
+    },
+  };
+}
+
 /**
  * A button that needs a second press within four seconds. One stray click used
  * to delete a zone, and its history of entries, for good.
  */
 export function confirmButton(text, confirmText, action, props = {}) {
-  let armed = 0;
   const label = el('span', { text });
   const node = el('button', { class: 'btn', ...props }, [label]);
-  const disarm = () => {
-    clearTimeout(armed);
-    armed = 0;
-    label.textContent = text;
-    node.classList.remove('armed');
-  };
-  node.addEventListener('click', () => {
-    if (armed) {
-      disarm();
-      return action(node);
-    }
-    label.textContent = confirmText;
-    node.classList.add('armed');
-    armed = setTimeout(disarm, 4000);
-    return undefined;
+  const confirm = confirming((armed) => {
+    label.textContent = armed ? confirmText : text;
+    node.classList.toggle('armed', armed);
   });
+  node.addEventListener('click', () => confirm.press() && action(node));
   return node;
 }
 

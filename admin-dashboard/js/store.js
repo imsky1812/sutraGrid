@@ -9,9 +9,10 @@ import { plateOf } from './fleet.js';
 export const state = {
   isOperator: false,
   uid: null,
-  speedLimit: 80,
   positions: new Map(), // vehicle id -> latest position row
   vehicles: new Map(), // vehicle id -> plate, driver, type, authorization
+  speeding: new Map(), // vehicle id -> the speeding break the database has open
+  handled: new Map(), // vehicle id -> the moment up to which it was dealt with
   events: [], // recent rows of the events table, newest first
   log: [], // the activity list, newest first
   violations: null, // rule breaks this week, once counted
@@ -28,13 +29,14 @@ export const state = {
   replaying: false,
   heat: false,
   ready: false, // the first full read of the fleet has landed
+  caughtUp: false, // and so has everything else there was to read at the start
 };
 
 export const vehicleOf = (id) => state.vehicles.get(id) ?? null;
 export const plateFor = (id) => plateOf(vehicleOf(id));
 export function entryOf(id) {
   const position = state.positions.get(id);
-  return position ? { id, position, vehicle: vehicleOf(id) } : null;
+  return position ? { id, position, vehicle: vehicleOf(id), speeding: state.speeding.get(id) ?? null } : null;
 }
 export const entries = () => [...state.positions.keys()].map(entryOf);
 
@@ -77,9 +79,9 @@ let logId = 0;
 
 /** Add to the activity list. The plate is looked up when drawn, so an entry
  *  logged before its vehicle has loaded still ends up named. */
-export function log({ key = `local-${++logId}`, tone = 'plain', title, detail = '', vehicleId = null, at = Date.now() }) {
+export function log({ key = `local-${++logId}`, tone = 'plain', title, detail = '', vehicleId = null, at = Date.now(), ...more }) {
   if (state.log.some((row) => row.key === key)) return;
-  state.log.push({ key, tone, title, detail, vehicleId, at: new Date(at).getTime() });
+  state.log.push({ key, tone, title, detail, vehicleId, at: new Date(at).getTime(), ...more });
   state.log.sort((a, b) => b.at - a.at);
   state.log.length = Math.min(state.log.length, MAX_LOG);
   changed('log');

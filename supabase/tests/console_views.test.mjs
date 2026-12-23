@@ -3,8 +3,8 @@
 
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { countFilters, groupFleet, isStale, motionOf } from '../../admin-dashboard/js/fleet.js';
-import { buildAttention } from '../../admin-dashboard/js/attention.js';
+import { countFilters, groupFleet, isStale, motionOf, limitNow, overLimit } from '../../admin-dashboard/js/fleet.js';
+import { arrivals, buildAttention } from '../../admin-dashboard/js/attention.js';
 import { corridorProgress, describeEvent, describeViolation } from '../../admin-dashboard/js/describe.js';
 import { weekStrip } from '../../admin-dashboard/js/week.js';
 import { parseRoute, vehicleHref } from '../../admin-dashboard/js/router.js';
@@ -13,14 +13,17 @@ const NOW = new Date(2026, 11, 23, 15, 0, 0).getTime();
 const ago = (ms) => new Date(NOW - ms).toISOString();
 const MIN = 60_000;
 
-const entry = (id, { speed = 0, seen = 2_000, plate = id, driver = 'A Driver', emergency = false } = {}) => ({
+/** `over` is the rule break the database has open for this vehicle, if any. */
+const over = (speed_limit, { since = MIN, id = 1, place = null } = {}) => ({ id, speed_limit, occurred_at: ago(since), detail: { place } });
+const entry = (id, { speed = 0, seen = 2_000, plate = id, driver = 'A Driver', emergency = false, speeding = null } = {}) => ({
   id,
+  speeding,
   position: { vehicle_id: id, lat: 28.6, lng: 77.2, speed, updated_at: ago(seen) },
   vehicle: { vehicle_number: plate, driver_name: driver, vehicle_type: 'NORMAL', is_emergency_authorized: emergency },
 });
 const event = (vehicle_id, kind, age, detail = {}) => ({ vehicle_id, kind, occurred_at: ago(age), detail });
 const attention = (given) =>
-  buildAttention({ entries: [], corridors: [], events: [], speedLimit: 80, now: NOW, ...given });
+  buildAttention({ entries: [], corridors: [], events: [], now: NOW, ...given });
 const ids = (rows) => rows.map((e) => e.id);
 
 describe('live or not', () => {
@@ -46,11 +49,11 @@ describe('live or not', () => {
 describe('grouping the fleet', () => {
   const fleet = [
     entry('b', { speed: 30, plate: 'DL 2' }),
-    entry('a', { speed: 95, plate: 'DL 1' }),
+    entry('a', { speed: 95, plate: 'DL 1', speeding: over(80) }),
     entry('c', { plate: 'DL 3', driver: 'Meera Joshi', emergency: true }),
-    entry('d', { speed: 120, seen: 5 * MIN, plate: 'DL 4' }),
+    entry('d', { speed: 120, seen: 5 * MIN, plate: 'DL 4', speeding: over(80) }),
   ];
-  const group = (options) => groupFleet(fleet, { filter: 'all', sort: 'plate', query: '', speedLimit: 80, now: NOW, ...options });
+  const group = (options) => groupFleet(fleet, { filter: 'all', sort: 'plate', query: '', now: NOW, ...options });
 
   test('moving, stopped and quiet, by plate', () => {
     const g = group();
@@ -64,7 +67,7 @@ describe('grouping the fleet', () => {
   test('speeding means now: an offline vehicle is not speeding', () => {
     const g = group({ filter: 'speeding' });
     assert.deepEqual([ids(g.moving), ids(g.quiet)], [['a'], []]);
-    assert.deepEqual(countFilters(fleet, { speedLimit: 80, now: NOW }), { all: 4, emergency: 1, speeding: 1 });
+    assert.deepEqual(countFilters(fleet, NOW), { all: 4, emergency: 1, speeding: 1 });
   });
 
   test('search matches plate or driver, ignoring case and spacing in the plate', () => {
@@ -73,8 +76,41 @@ describe('grouping the fleet', () => {
   });
 
   test('a vehicle whose details have not loaded is still listed', () => {
-    const g = groupFleet([{ ...entry('x', { speed: 20 }), vehicle: null }], { filter: 'all', sort: 'plate', query: '', speedLimit: 80, now: NOW });
+    const g = groupFleet([{ ...entry('x', { speed: 20 }), vehicle: null }], { filter: 'all', sort: 'plate', query: '', now: NOW });
     assert.deepEqual(ids(g.moving), ['x']);
+  });
+});
+
+// The database applies the limit of the zone or road a vehicle is on. The
+// console used to compare every speed with one fleet-wide figure instead.
+describe('speeding is what the database says it is', () => {
+  const speeding = (e) => groupFleet([e], { filter: 'speeding', sort: 'plate', query: '', now: NOW }).moving.length === 1;
+
+  test('60 in a 25 zone is speeding', () => assert.equal(speeding(entry('a', { speed: 60, speeding: over(25) })), true));
+  test('90 on a road that allows 100 is not', () => assert.equal(speeding(entry('a', { speed: 90 })), false));
+  test('slowing below the limit ends it, before the database has said so', () =>
+    assert.equal(speeding(entry('a', { speed: 24, speeding: over(25) })), false));
+
+  // The break keeps the strictest limit it was broken against, for the record.
+  test('measured against the limit where it is now, not the strictest it passed', () => {
+    const past = { ...over(25), detail: { place: 'St Mary School', now_limit: 80, now_place: null } };
+    assert.equal(overLimit(entry('a', { speed: 90, speeding: past }), NOW), 10);
+    assert.equal(speeding(entry('a', { speed: 78, speeding: past })), false);
+    assert.deepEqual(limitNow(past), { limit: 80, place: null });
+    assert.deepEqual(limitNow(over(25, { place: 'St Mary School' })), { limit: 25, place: 'St Mary School' });
+  });
+
+  test('it stays under needs attention for as long as it lasts', () => {
+    const items = attention({
+      entries: [entry('a', { speed: 60, speeding: over(25, { since: 25 * MIN }) })],
+      events: [event('a', 'OVERSPEED', 25 * MIN)],
+    });
+    assert.deepEqual(items.map((i) => i.kind), ['speeding']);
+  });
+
+  test('furthest over its own limit first', () => {
+    const items = attention({ entries: [entry('road', { speed: 96, speeding: over(80) }), entry('school', { speed: 70, speeding: over(25) })] });
+    assert.deepEqual(items.map((i) => i.vehicleId), ['school', 'road']);
   });
 });
 
@@ -85,8 +121,8 @@ describe('needs attention', () => {
 
   test('corridor, then collision warning, then speeding, then rule breaks', () => {
     const items = attention({
-      entries: [entry('breaks'), entry('fast', { speed: 96 }), entry('near'), entry('amb', { speed: 70, emergency: true })],
-      corridors: [{ id: 7, vehicle_id: 'amb' }],
+      entries: [entry('breaks'), entry('fast', { speed: 96, speeding: over(80) }), entry('near'), entry('amb', { speed: 70, emergency: true })],
+      corridors: [{ id: 7, vehicle_id: 'amb', started_at: ago(MIN) }],
       events: [event('near', 'CONFLICT', MIN), event('breaks', 'HARSH_BRAKE', 4 * MIN)],
     });
     assert.deepEqual(items.map((i) => [i.vehicleId, i.kind]), [
@@ -97,7 +133,7 @@ describe('needs attention', () => {
 
   test('one card a vehicle: speeding with earlier rule breaks is not listed twice', () => {
     const items = attention({
-      entries: [entry('a', { speed: 96 })],
+      entries: [entry('a', { speed: 96, speeding: over(80) })],
       events: [event('a', 'OVERSPEED', MIN), event('a', 'HARSH_BRAKE', 5 * MIN)],
     });
     assert.equal(items.length, 1);
@@ -106,7 +142,7 @@ describe('needs attention', () => {
   });
 
   test('an ambulance on its corridor is not reported for speeding', () => {
-    const items = attention({ entries: [entry('amb', { speed: 104, emergency: true })], corridors: [{ id: 1, vehicle_id: 'amb' }] });
+    const items = attention({ entries: [entry('amb', { speed: 104, emergency: true, speeding: over(80) })], corridors: [{ id: 1, vehicle_id: 'amb' }] });
     assert.deepEqual(items.map((i) => i.kind), ['corridor']);
   });
 
@@ -124,14 +160,81 @@ describe('needs attention', () => {
   });
 
   test('an offline vehicle is not speeding now', () => {
-    assert.deepEqual(attention({ entries: [entry('a', { speed: 120, seen: 5 * MIN })] }), []);
+    assert.deepEqual(attention({ entries: [entry('a', { speed: 120, seen: 5 * MIN, speeding: over(80) })] }), []);
+  });
+});
+
+describe('handled', () => {
+  const handled = (age) => new Map([['a', NOW - age]]);
+  const kinds = (given) => attention(given).map((i) => i.kind);
+
+  test('everything up to that moment is put away', () => {
+    const given = {
+      entries: [entry('a', { speed: 96, speeding: over(80, { since: 2 * MIN }) })],
+      events: [event('a', 'OVERSPEED', 2 * MIN), event('a', 'HARSH_BRAKE', 5 * MIN)],
+    };
+    assert.deepEqual(kinds(given), ['speeding']);
+    assert.deepEqual(kinds({ ...given, handled: handled(2 * MIN) }), []);
+  });
+
+  test('anything newer brings the vehicle back, with only what is new', () => {
+    const items = attention({
+      events: [event('a', 'HARSH_BRAKE', MIN), event('a', 'WRONG_WAY', 5 * MIN)], handled: handled(2 * MIN),
+    });
+    assert.deepEqual(items.map((i) => i.events.map((e) => e.kind)), [['HARSH_BRAKE']]);
+  });
+
+  test('a card knows the newest thing it covers, which is what gets handled', () => {
+    const [item] = attention({ events: [event('a', 'HARSH_BRAKE', 3 * MIN), event('a', 'WRONG_WAY', 5 * MIN)] });
+    assert.equal(item.at, NOW - 3 * MIN);
+  });
+
+  test('a corridor in progress cannot be put away', () => {
+    assert.deepEqual(kinds({ corridors: [{ id: 1, vehicle_id: 'a', started_at: ago(5 * MIN) }], handled: handled(0) }), ['corridor']);
+  });
+
+  test('one vehicle handled leaves the others', () => {
+    const items = attention({ events: [event('a', 'CONFLICT', MIN), event('b', 'CONFLICT', MIN)], handled: handled(0) });
+    assert.deepEqual(items.map((i) => i.vehicleId), ['b']);
+  });
+});
+
+describe('what is worth a sound', () => {
+  const ring = (heard, given) => arrivals(attention(given), heard).map((i) => i.vehicleId);
+
+  test('something new rings once', () => {
+    const heard = new Map();
+    const given = { events: [event('a', 'HARSH_BRAKE', MIN)] };
+    assert.deepEqual(ring(heard, given), ['a']);
+    assert.deepEqual(ring(heard, given), []);
+  });
+
+  // The rule break and its event arrive separately but are the same moment.
+  test('speeding does not ring again when its event arrives', () => {
+    const heard = new Map();
+    const entries = [entry('a', { speed: 96, speeding: over(80) })];
+    assert.deepEqual(ring(heard, { entries }), ['a']);
+    assert.deepEqual(ring(heard, { entries, events: [event('a', 'OVERSPEED', MIN)] }), []);
+  });
+
+  test('a second rule break by the same vehicle rings', () => {
+    const heard = new Map();
+    ring(heard, { events: [event('a', 'HARSH_BRAKE', 5 * MIN)] });
+    assert.deepEqual(ring(heard, { events: [event('a', 'HARSH_BRAKE', 5 * MIN), event('a', 'CONFLICT', 0)] }), ['a']);
+  });
+
+  test('braking on the way to a hospital does not ring when the corridor ends', () => {
+    const heard = new Map();
+    const events = [event('a', 'HARSH_BRAKE', MIN)];
+    assert.deepEqual(ring(heard, { events, corridors: [{ id: 1, vehicle_id: 'a', started_at: ago(3 * MIN) }] }), ['a']);
+    assert.deepEqual(ring(heard, { events }), []);
   });
 });
 
 describe('wording', () => {
   test('a rule break says by how much, and for how long', () => {
     const v = describeViolation({
-      kind: 'OVERSPEED', speed: 96, speed_limit: 80, lat: 28.61, lng: 77.2,
+      kind: 'SPEEDING', speed: 96, speed_limit: 80, lat: 28.61, lng: 77.2,
       occurred_at: ago(5 * MIN), cleared_at: ago(5 * MIN - 42_000), detail: null,
     });
     assert.equal(v.headline, 'Speeding, 96 km/h');

@@ -91,7 +91,8 @@ export function frame(points, { maxZoom = 16, room = {} } = {}) {
   const small = map.getContainer().clientHeight < 420;
   const edge = small ? 36 : 80;
   map.fitBounds(boundsOf(points), {
-    padding: { top: edge, bottom: edge, left: edge, right: edge, ...room }, maxZoom, duration: 700,
+    // On a phone the top also has to clear the map's own buttons.
+    padding: { top: small ? 76 : edge, bottom: edge, left: edge, right: edge, ...room }, maxZoom, duration: 700,
   });
 }
 
@@ -153,7 +154,7 @@ function drawMarker(entry) {
 
   const motion = motionOf(position);
   const emergency = !!vehicle?.is_emergency_authorized;
-  const speeding = isSpeeding(entry, state.speedLimit);
+  const speeding = isSpeeding(entry);
   const classes = [
     'v-body', motion, emergency && 'emergency', speeding && 'speeding',
     state.route.id === id && 'selected', m.parts.body.classList.contains('unlabelled') && 'unlabelled',
@@ -179,7 +180,7 @@ function labelPriority(entry) {
   if (state.route.id === entry.id) return 100;
   if (isStale(entry.position)) return 0;
   if (entry.vehicle?.is_emergency_authorized) return 50;
-  return isSpeeding(entry, state.speedLimit) ? 30 : 10;
+  return isSpeeding(entry) ? 30 : 10;
 }
 
 let labelFrame = 0;
@@ -234,12 +235,16 @@ function brightenNames() {
  */
 export function onMapClick(fn) {
   if (!map) return () => {};
-  const handler = (e) => fn({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+  // The second click of a double-click lands on the same spot and says nothing new.
+  const handler = (e) => e.originalEvent.detail > 1 || fn({ lat: e.lngLat.lat, lng: e.lngLat.lng });
   map.on('click', handler);
+  // Or the second click of a pair would zoom in under the outline.
+  map.doubleClickZoom.disable();
   map.getCanvas().style.cursor = 'crosshair';
   map.getContainer().classList.add('drawing');
   return () => {
     map.off('click', handler);
+    map.doubleClickZoom.enable();
     map.getCanvas().style.cursor = '';
     map.getContainer().classList.remove('drawing');
   };
