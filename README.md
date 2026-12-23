@@ -326,7 +326,7 @@ row for a vehicle speeding right now is not stale data.
 | Tiles | OpenFreeMap (OpenStreetMap data) | none |
 | Routing | OSRM | none |
 | Geocoding | Photon, Nominatim as fallback | none |
-| Nearest hospital / fire / police | Overpass (OpenStreetMap) | none |
+| Nearest hospital / fire / police | Photon, Overpass as fallback; Google Places if a key is set | none |
 | Traffic signals | Overpass (OpenStreetMap) | none |
 
 Routing and geocoding go through Edge Functions rather than being called
@@ -444,7 +444,7 @@ npm run apk              # gradlew assembleDebug with ninja parallelism capped
 ## Testing
 
 ```bash
-cd mobile         && npm test && npm run typecheck   # 370 tests
+cd mobile         && npm test && npm run typecheck   # 378 tests
 cd supabase/tests && npm install && npm test         # 538 tests
 ```
 
@@ -736,6 +736,9 @@ Things that cost real time here and are worth knowing:
   `nearby` uses Google Places first when the server secret
   `GOOGLE_PLACES_KEY` is set (Dashboard → Edge Functions → Secrets), and
   falls back to the free sources without it.
+  On 24 December Photon refused the Edge runtime's connections too, and every
+  lookup failed. The phone now asks Photon itself when the function fails, finds
+  nothing or takes over 3 seconds (`mobile/src/places.ts`).
 - **Android fixes a notification channel's sound on first creation.** Changing
   the beep means a new channel id (`sutra-alerts-v1` → `-v2`).
 - **Functions in `public` are REST endpoints.** Postgres grants EXECUTE to
@@ -750,7 +753,8 @@ Things that cost real time here and are worth knowing:
 
 ## Known limitations
 
-- No phone has run the redesigned app yet. It is checked by tests, as an Android
+- The redesigned app has been opened on one phone, not yet checked on a drive.
+  Otherwise it is checked by tests, as an Android
   bundle, and with its real screens in a browser, where the map, the panel and
   the network are stand-ins. GPS, the native map, sound, gestures and keeping
   the screen on need a phone.

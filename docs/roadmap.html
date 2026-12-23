@@ -1152,7 +1152,7 @@
   <div class="phase-head">
     <span class="phase-no">23 DEC</span>
     <h3>The driver app, redesigned</h3>
-    <span class="tag med">Not yet on a phone</span>
+    <span class="tag med">Needs a drive</span>
   </div>
   <p>
     Every feature kept, on the same backend. While the vehicle moves, the app
@@ -1164,9 +1164,11 @@
     Faults fixed on the way: choosing a place by holding a finger on the map did
     not work on phones, warnings stayed after they had expired, a slow answer
     could replace a newer destination, and a shift or a corridor that was still
-    opening when the driver left carried on. 156 more tests, 370 in all.
-    The APK is built. <strong>Still to do:</strong> driving with it on a real phone. GPS,
-    the native map, sound and gestures cannot be checked without one.
+    opening when the driver left carried on. The first phone
+    to open it found that every place lookup failed, because the map search had
+    begun refusing the server; the phone now asks it directly. 378 tests in all.
+    <strong>Still to do:</strong> a drive with the new APK, to check GPS, the
+    native map, sound and gestures.
   </p>
 </div>
 
