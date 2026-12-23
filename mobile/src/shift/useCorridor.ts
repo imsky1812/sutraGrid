@@ -24,6 +24,8 @@ export function useCorridor(
   clearNotice: () => void,
 ) {
   const [id, setId] = useState<string | null>(null);
+  // Where it goes, which is not always the destination now chosen.
+  const [to, setTo] = useState('');
   const [plan, setPlan] = useState<CorridorPlan | null>(null);
   const [signals, setSignals] = useState<CorridorSignal[]>([]);
   const [busy, setBusy] = useState(false);
@@ -88,6 +90,7 @@ export function useCorridor(
       });
       const started = await startCorridor(vehicle.id, destination.name || 'Destination', made);
       openId.current = started;
+      setTo(destination.name || 'your destination');
       setPlan(made);
       setId(started);
       // Shown next to this vehicle on the operator's map.
@@ -118,5 +121,5 @@ export function useCorridor(
   const progress = plan && here ? progressAlong(plan.route, here) : 0;
   const next = id ? nextSignal(signals, progress) : null;
 
-  return { id, plan, signals, progress, next, busy, open, end };
+  return { id, to, plan, signals, progress, next, busy, open, end };
 }

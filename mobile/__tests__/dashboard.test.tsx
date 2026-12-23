@@ -43,6 +43,7 @@ jest.mock('@gorhom/bottom-sheet', () => {
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ vehicleId: 'veh-1' }),
+  useIsFocused: () => true,
   router: { replace: jest.fn() },
 }));
 

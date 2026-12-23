@@ -1,15 +1,18 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { Destination, stopTelemetry } from '../src/telemetry';
 import { describePoint, ServiceKind } from '../src/places';
 import { SIGNAL_LABEL } from '../src/corridor';
-import { byUrgency, toHazard } from '../src/driving/hazard';
+import { mainAction } from '../src/driving/action';
+import { byUrgency, nextHazard, toHazard } from '../src/driving/hazard';
+import { shownSpeed } from '../src/driving/motion';
 import type { LatLng } from '../src/geo';
 import { describeNeighbour, Radar } from '../src/Radar';
 import { CorridorStrip } from '../src/screens/CorridorStrip';
+import { DrivingView } from '../src/screens/DrivingView';
 import { JunctionMark } from '../src/screens/JunctionMark';
 import { ShiftMap, type Look } from '../src/screens/ShiftMap';
 import { WarningCard } from '../src/screens/WarningCard';
@@ -19,6 +22,7 @@ import { useCorridor } from '../src/shift/useCorridor';
 import { useDestination } from '../src/shift/useDestination';
 import { useHere } from '../src/shift/useHere';
 import { useKeyboardSheet } from '../src/shift/useKeyboardSheet';
+import { useMode } from '../src/shift/useMode';
 import { useNotice } from '../src/shift/useNotice';
 import { useNow } from '../src/shift/useNow';
 import { useShift } from '../src/shift/useShift';
@@ -49,7 +53,8 @@ export default function Dashboard() {
 
   const { notice, say, clear: clearNotice } = useNotice();
   const { vehicle, loading, error: shiftError, alerts, dismiss } = useShift(vehicleId);
-  const { here, heading, error: locationError } = useHere();
+  const { mode, onSpeed, choose, setBusy } = useMode();
+  const { here, heading, error: locationError, speed, fixAt } = useHere(mode, onSpeed);
   const going = useDestination(here, say, clearNotice);
   const { destination, route, services, goTo } = going;
   const corridor = useCorridor(vehicle, here, destination, say, clearNotice);
@@ -62,16 +67,35 @@ export default function Dashboard() {
   const { neighbours, frame } = around;
 
   const sheetRef = useRef<BottomSheet>(null);
-  const snapPoints = useMemo(() => ['30%', '82%'], []);
   const { typing, onSheetChange } = useKeyboardSheet(sheetRef);
+  const snapPoints = useMemo(() => ['30%', '82%'], []);
   // The app draws edge to edge, under the status and navigation bars, so every
   // offset from a screen edge has to include them.
   const insets = useSafeAreaInsets();
   const now = useNow();
+  const driving = mode === 'driving';
+  const [panelHeight, setPanelHeight] = useState(240);
   const padding = useMemo(
-    () => ({ top: insets.top + TOP_BAR_CLEARANCE, bottom: 240 }),
-    [insets.top],
+    () => ({ top: insets.top + TOP_BAR_CLEARANCE, bottom: driving ? panelHeight : 240 }),
+    [insets.top, driving, panelHeight],
   );
+
+  const busy = typing || going.searching || going.routing || going.finding !== null || corridor.busy;
+  useEffect(() => setBusy(busy), [setBusy, busy]);
+
+  // Moving off centres the map on the driver again, wherever it was left.
+  const [modeBefore, setModeBefore] = useState(mode);
+  if (modeBefore !== mode) {
+    setModeBefore(mode);
+    if (driving) setLook('driver');
+  }
+
+  // Trips and history opens on top of the shift. A driver who moves off with
+  // it open needs their warnings, not a list.
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (driving && !focused) router.back();
+  }, [driving, focused]);
 
   const pick = useCallback(
     (point: LatLng) => {
@@ -99,9 +123,16 @@ export default function Dashboard() {
   }
 
   const warnings = byUrgency(alerts, now).slice(0, 2).map(toHazard);
+  const problem = shiftError ?? notice?.text ?? locationError;
+  const strip = corridor.id
+    ? {
+        destination: corridor.to,
+        next: corridor.next,
+        total: corridor.signals.length,
+      }
+    : null;
 
-  return (
-    <View style={styles.screen}>
+  const map = (
       <ShiftMap
         here={here}
         look={look}
@@ -114,17 +145,51 @@ export default function Dashboard() {
         onPick={pick}
         padding={padding}
       />
+  );
+
+  if (driving) {
+    const hazard = nextHazard(alerts, now);
+    const action = mainAction({
+      hazard,
+      authorized: vehicle.is_emergency_authorized,
+      corridorOpen: corridor.id !== null,
+      hasDestination: destination !== null,
+      hasPosition: here !== null,
+    });
+    const act = {
+      dismiss: () => hazard && dismiss(hazard.id),
+      endCorridor: corridor.end,
+      startCorridor: corridor.open,
+      planner: () => choose('stopped'),
+    }[action];
+    return (
+      <View style={styles.screen}>
+        {map}
+        <DrivingView
+          plate={vehicle.vehicle_number}
+          speed={shownSpeed(speed, fixAt, now)}
+          hazard={hazard}
+          corridor={strip}
+          action={action}
+          busy={corridor.busy}
+          onAction={act}
+          onPlanner={() => choose('stopped')}
+          onCentre={look === 'driver' || !here ? undefined : () => setLook('driver')}
+          error={problem}
+          onPanelHeight={setPanelHeight}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.screen}>
+      {map}
 
       {/* Alerts from traffic control, and the corridor strip when one is live. */}
-      {(warnings.length > 0 || corridor.id) && (
+      {(warnings.length > 0 || strip) && (
         <View style={[styles.alertStack, { top: insets.top + TOP_BAR_CLEARANCE }]}>
-          {corridor.id ? (
-            <CorridorStrip
-              destination={destination?.name || 'your destination'}
-              next={corridor.next}
-              total={corridor.signals.length}
-            />
-          ) : null}
+          {strip ? <CorridorStrip {...strip} /> : null}
           {warnings.map((hazard) => (
             <WarningCard key={hazard.id} hazard={hazard} onDismiss={dismiss} />
           ))}
