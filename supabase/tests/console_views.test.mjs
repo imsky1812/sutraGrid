@@ -7,6 +7,7 @@ import { countFilters, groupFleet, isStale, motionOf } from '../../admin-dashboa
 import { buildAttention } from '../../admin-dashboard/js/attention.js';
 import { corridorProgress, describeEvent, describeViolation } from '../../admin-dashboard/js/describe.js';
 import { weekStrip } from '../../admin-dashboard/js/week.js';
+import { parseRoute, vehicleHref } from '../../admin-dashboard/js/router.js';
 
 const NOW = new Date(2026, 11, 23, 15, 0, 0).getTime();
 const ago = (ms) => new Date(NOW - ms).toISOString();
@@ -175,5 +176,19 @@ describe('the week strip', () => {
     assert.equal(on(21)[0].to, 1);
     assert.equal(on(22)[0].from, 0);
     assert.equal(on(20).length, 0);
+  });
+});
+
+describe('the address', () => {
+  test('a vehicle link survives the round trip', () => {
+    assert.deepEqual(parseRoute(vehicleHref('a/b c')), { name: 'vehicle', id: 'a/b c' });
+    assert.deepEqual(parseRoute('#/zones'), { name: 'zones', id: null });
+    assert.deepEqual(parseRoute('#/access'), { name: 'access' });
+  });
+
+  // Auth links put their tokens in the hash, and must not be read as a page.
+  test('anything else is the live map', () => {
+    ['', undefined, '#', '#/', '#access_token=abc&type=recovery', '#/vehicle', '#/vehicle/%E0%A4%A', '#/nowhere', '#/access/1']
+      .forEach((hash) => assert.deepEqual(parseRoute(hash), { name: 'home' }, String(hash)));
   });
 });

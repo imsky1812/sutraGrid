@@ -78,12 +78,10 @@ export function corridorProgress(signals) {
 export function describeCommand(commands) {
   const last = commands[commands.length - 1];
   if (!last) return null;
-  return [
-    `Last request: ${COMMAND_LABEL[last.command] ?? last.command} junction ${last.osm_id}` +
-      (has(last.eta_s) ? `, ${last.eta_s}s away` : ''),
-    String(last.status ?? '').toLowerCase(),
-    last.response?.reason,
-  ].filter(Boolean).join(' · ');
+  const outcome = [String(last.status ?? '').toLowerCase(), last.response?.reason].filter(Boolean).join(', ');
+  return `Last request: ${COMMAND_LABEL[last.command] ?? last.command} junction ${last.osm_id}` +
+    (has(last.eta_s) ? `, ${last.eta_s}s away` : '') +
+    (outcome ? ` (${outcome})` : '');
 }
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];

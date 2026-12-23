@@ -36,16 +36,16 @@
 - `describe.js`: `describeViolation(v)`, `describeEvent(e): { title, detail, tone: 'warn'|'corridor'|'zone'|'plain' }`, `corridorProgress(signals): { total, cleared, next }`
 - `week.js`: `weekStrip(trips, violations, { days, now }): { date, blocks: { from, to, trip }[], marks: number[] }[]`, positions as fractions of the day
 
-- [ ] Write failing tests, one per Review Focus line plus ordering, grouping and filters
-- [ ] Implement until `node --test console_views.test.mjs` passes
-- [ ] Commit
+- [x] Write failing tests, one per Review Focus line plus ordering, grouping and filters
+- [x] Implement until `node --test console_views.test.mjs` passes
+- [x] Commit
 
 ### Task 2: Shell, themes and sign-in
 
 **Files:** Rewrite `index.html`, `app.js`, `confirmed.html`. Create `css/{tokens,layout,panels,map}.css`, `js/{backend,store,dom,icons,theme,router,gate}.js`. Delete `style.css`.
 
-- [ ] Build; recovery uses an in-page form
-- [ ] Commit
+- [x] Build; recovery uses an in-page form
+- [x] Commit
 
 ### Task 3: Map and live data
 
@@ -53,19 +53,19 @@
 
 **Produces:** `overlay(id, draw)` re-adds a layer after every style change, so switching theme keeps zones, corridors, tracks and the rule-break map.
 
-- [ ] Port reconcile, rejoin, token refresh, label layout, corridor sweep
-- [ ] Commit
+- [x] Port reconcile, rejoin, token refresh, label layout, corridor sweep
+- [x] Commit
 
 ### Task 4: Panels
 
 **Files:** Create `js/panels/{fleet,activity,vehicle,zones,access,message}.js`, `js/{zones,replay}.js`.
 
-- [ ] Port each feature; update in place
-- [ ] Commit
+- [x] Port each feature; update in place
+- [x] Commit
 
 ### Task 5: Check it
 
-- [ ] Full database suite passes
-- [ ] In the browser on `?demo`: every feature exercised, Day and Night, desktop and phone width, no console errors
-- [ ] Contrast of text colours measured, 4.5:1 or better
-- [ ] README, project record and roadmap updated
+- [x] Full database suite passes
+- [x] In the browser on `?demo`: every feature exercised, Day and Night, desktop and phone width, no console errors
+- [x] Contrast of text colours measured, 4.5:1 or better
+- [x] README, project record and roadmap updated

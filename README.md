@@ -70,9 +70,25 @@ An operator sees each alert land. The app writes an `alert_receipts` row the
 moment an alert reaches it open, and the console shows those live against each
 alert and on the vehicle's card, and warns before sending to an offline
 vehicle. A missing receipt reads "not yet seen in the app", never "failed": an
-alert pushed to a closed app leaves no receipt. The console's small pure
-helpers (dated "last seen", label collision, delivery wording) live in
-`admin-dashboard/console-math.js` and are tested with the database suite.
+alert pushed to a closed app leaves no receipt.
+
+The console opens on what needs someone now: active corridors, vehicles about to
+cross paths, speeding, and rule breaks in the last few minutes. Everything about
+one vehicle is on one page with its own address (`#/vehicle/<id>`), so it can be
+linked and the Back button works.
+
+It is plain ES modules with no build step:
+
+| In `admin-dashboard/` | What it holds |
+| --- | --- |
+| `js/attention.js`, `fleet.js`, `describe.js`, `week.js`, `router.js`, `console-math.js`, `replay-math.js` | What to show. No page needed, tested in Node |
+| `js/store.js`, `live.js`, `backend.js` | The data: one shared state, kept fresh from Realtime and a 15 second re-read |
+| `js/map.js`, `corridors.js`, `zones.js`, `heatmap.js`, `replay.js` | What is drawn on the map |
+| `js/panels/` | One file for each panel |
+| `css/` | Colours and type, layout, panels, map |
+
+`supabase/tests/console_queries.test.mjs` runs every query found in that source
+against the real schema, because nothing else would notice a misspelled column.
 
 ---
 
@@ -324,7 +340,9 @@ select vault.create_secret('<anon key>', 'sutra_push_key');
 cd admin-dashboard && python -m http.server 8080
 ```
 
-Deploy with `cd mobile && npx eas deploy --export-dir dashboard-dist`.
+To deploy, copy the contents of `admin-dashboard/` into `mobile/dashboard-dist/`
+(git-ignored; it needs `config.js` and the `css/` and `js/` folders), then run
+`cd mobile && npx eas deploy --export-dir dashboard-dist`.
 
 Supabase needs to know where auth emails may return to. In
 **Authentication → URL Configuration**, set the site URL to
@@ -372,7 +390,7 @@ npm run apk              # gradlew assembleDebug with ninja parallelism capped
 
 ```bash
 cd mobile         && npm test && npm run typecheck   # 214 tests
-cd supabase/tests && npm install && npm test         # 434 tests
+cd supabase/tests && npm install && npm test         # 491 tests
 ```
 
 Schema and RLS tests run against **PGlite** — Postgres compiled to WASM, in
@@ -463,10 +481,10 @@ five minutes. Summing every recorded point would count a parked phone's GPS
 wobble as distance: an hour parked became kilometres "driven". It runs as the
 caller, so row-level security decides whose trips come back.
 
-The console's Insights lists a vehicle's trips; any of them replays on the map
-with a moving marker, the speed at each moment, and a pin wherever a rule was
-broken. *Speeding map* draws a heatmap of the last 30 days weighted by how far
-over the limit. Drivers see their own week under *Trips and history*.
+A vehicle's page in the console shows its week hour by hour and lists its trips;
+any of them replays on the map with a moving marker, the speed at each moment,
+and a pin wherever a rule was broken. *Rule-break map* draws a heatmap of the
+last 30 days weighted by how far over the limit. Drivers see their own week under *Trips and history*.
 
 ## Collision warnings
 
@@ -588,8 +606,16 @@ browser. It is updated with every change to the project.
 
 ## Design
 
-Dark, with a single acid-lime accent. The accent marks the live thing — the
-route, the active nav item, the primary action — and nothing decorative uses it.
+**The console** gives each colour one meaning, and never uses it for anything
+else: red is an emergency vehicle, green a corridor, amber a broken rule or a
+fault, blue something selected or pressable, violet a zone. Each also has words
+or a shape, so nothing depends on seeing colour. It has a Day and a Night theme,
+and vehicles are named by their number plate everywhere. The reasoning is in
+`docs/superpowers/specs/2026-12-23-redesign-design.md`.
+
+**The app** is dark, with a single acid-lime accent. The accent marks the live
+thing — the route, the active nav item, the primary action — and nothing
+decorative uses it.
 
 Icon, adaptive layers, splash and favicon are generated from code so the mark
 stays editable:

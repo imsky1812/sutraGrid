@@ -1,0 +1,134 @@
+/* What goes inside the rail and the right panel. */
+
+/* --- Needs attention ------------------------------------------------------- */
+.att { display: grid; gap: 7px; padding: 12px; border-radius: 9px; color: var(--ink); text-decoration: none; }
+.att.rule { background: var(--amber-wash); }
+.att.corridor { background: var(--green-wash); }
+.att:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.att[aria-current] { box-shadow: inset 0 0 0 2px var(--blue); }
+.att-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.att-headline { font-size: 16px; line-height: 1.25; min-width: 0; overflow-wrap: anywhere; }
+.att.rule .att-headline { color: var(--amber); }
+.att.corridor .att-headline { color: var(--green); }
+.att-detail, .att-note { font-size: 14px; line-height: 1.4; }
+.att-note { font-size: 13px; }
+
+/* Junctions along a corridor. Waiting is hollow, clearing half filled, green
+   solid and large, passed a small dot: readable without seeing the colour. */
+.track { display: flex; align-items: center; height: 22px; gap: 0; }
+.track .junction { flex: none; }
+.track .junction { margin-right: 9px; }
+.junction {
+  display: block; width: 14px; height: 14px; border-radius: 50%;
+  border: 2.5px solid var(--green-fill); background: var(--panel);
+}
+.junction[data-state='PREEMPT'] { background: linear-gradient(90deg, var(--green-fill) 50%, var(--panel) 50%); }
+.junction[data-state='GREEN'] { width: 20px; height: 20px; background: var(--green-fill); }
+.junction[data-state='PASSED'] { width: 8px; height: 8px; border: 0; background: var(--line-strong); }
+
+/* --- Fleet ----------------------------------------------------------------- */
+.rail details > summary {
+  display: flex; align-items: center; gap: 7px; padding: 12px 16px 5px;
+  font-weight: 700; cursor: pointer; list-style: none;
+}
+.rail details > summary::-webkit-details-marker { display: none; }
+.rail details > summary::after {
+  content: ''; width: 7px; height: 7px; margin-left: auto; margin-right: 4px;
+  border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg); transition: transform 120ms;
+}
+.rail details[open] > summary::after { transform: rotate(45deg); }
+.rail details:last-of-type { padding-bottom: 12px; }
+
+.row {
+  display: flex; align-items: center; gap: 8px; padding: 7px 16px; color: var(--ink); text-decoration: none;
+}
+.row:hover { background: var(--hover); }
+.row[aria-current] { background: var(--blue-wash); }
+.row:focus-visible { outline-offset: -3px; }
+.row .plate { flex: none; min-width: 122px; text-align: center; }
+.row-symbol { flex: none; color: var(--red); }
+.row-symbol:empty { display: none; }
+.row-symbol .icon { width: 17px; height: 17px; }
+.row-driver { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-status { margin-left: auto; text-align: right; white-space: nowrap; font-weight: 600; }
+#list-quiet .row-status { color: var(--muted); font-weight: 400; font-size: 13px; }
+#list-quiet .plate { opacity: 0.75; }
+
+/* --- Activity -------------------------------------------------------------- */
+.act { display: grid; gap: 4px; padding: 9px 16px; color: var(--ink); text-decoration: none; }
+a.act:hover { background: var(--hover); }
+.act-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.act-body { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; font-size: 14px; }
+.act-body .plate { font-size: 12.5px; }
+.act-title.warn { color: var(--amber); }
+.act-title.corridor { color: var(--green); }
+.act-title.zone { color: var(--violet); }
+
+/* --- Panel basics ---------------------------------------------------------- */
+.panel-head {
+  position: sticky; top: 0; z-index: 3; margin: 0 -20px 14px; padding: 14px 12px 12px 20px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: var(--panel);
+}
+.panel > p + .btn, .panel > p + p { margin-top: 12px; }
+.panel > .btn { margin: 14px 0 6px; }
+.block { margin-top: 26px; display: grid; gap: 10px; }
+.block > h3:not(:first-child) { margin-top: 14px; font-size: 16px; }
+.block > h3:first-child { font-size: 17px; }
+.block > .btn { justify-self: start; }
+.plain-list { display: grid; }
+.plain-list > li { padding: 10px 0; border-top: 1px solid var(--line); }
+.plain-list > li:first-child { border-top: 0; padding-top: 2px; }
+
+/* --- Vehicle page ---------------------------------------------------------- */
+.who { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 14px; }
+.emergency-tag {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 2px 7px;
+  background: var(--red-wash); color: var(--red); border-radius: 6px; font-weight: 700;
+}
+.emergency-tag .icon { width: 16px; height: 16px; }
+.status { display: grid; gap: 4px; margin-bottom: 16px; }
+.speed-row { display: flex; align-items: baseline; gap: 7px; min-height: 52px; }
+.speed { font-size: 52px; line-height: 1; font-weight: 800; letter-spacing: -0.03em; }
+.speed-unit { font-size: 18px; color: var(--muted); }
+.compose { margin-top: 14px; padding: 16px; background: var(--sunken); border-radius: 9px; }
+.corridor-block { background: var(--green-wash); border-radius: 9px; padding: 16px; margin-top: 18px; }
+.corridor-block h3 { color: var(--green); }
+
+/* The week: each row is a day, midnight to midnight. */
+.strip { display: grid; gap: 3px; margin: 4px 0 2px; }
+.day { display: grid; grid-template-columns: 46px 1fr; align-items: center; gap: 8px; }
+.day-name { font-size: 13px; color: var(--muted); }
+.day-track { position: relative; height: 20px; background: var(--sunken); border-radius: 3px; }
+.day-trip {
+  position: absolute; top: 4px; bottom: 4px; min-width: 4px; padding: 0;
+  background: var(--blue-fill); border: 0; border-radius: 2px;
+}
+.day-trip:hover { top: 1px; bottom: 1px; }
+.day-mark { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--amber-fill); box-shadow: 0 0 0 1px var(--panel); pointer-events: none; }
+.day-hours { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+
+.trip {
+  display: grid; grid-template-columns: 20px 1fr auto; gap: 1px 10px; align-items: center;
+  width: calc(100% + 16px); margin: -6px -8px; padding: 6px 8px; text-align: left;
+  background: none; border: 0; border-radius: 7px;
+}
+.trip:hover { background: var(--hover); }
+.trip[aria-pressed='true'] { background: var(--blue-wash); }
+.trip .icon { color: var(--blue); width: 16px; height: 16px; }
+.trip-when { font-weight: 600; }
+.trip-what { grid-column: 2 / -1; font-size: 14px; color: var(--muted); }
+.trip .warn { grid-area: 1 / 3; }
+.break, .sent, .entry { display: grid; gap: 4px; }
+.break p, .sent p { font-size: 14px; overflow-wrap: anywhere; }
+
+/* --- Zones and access ------------------------------------------------------ */
+.plain-list > .entry { gap: 6px; padding: 14px 0; }
+.panel > p + .plain-list { margin-top: 10px; }
+.entry .actions { margin-top: 4px; }
+.entry .btn { min-height: 34px; padding: 5px 11px; font-size: 14px; }
+.corners { display: grid; gap: 10px; justify-items: start; padding: 14px; background: var(--violet-wash); border-radius: 9px; }
+.access-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 4px; }
+.access-actions .field { min-height: 38px; padding: 6px 10px; }
+.access-actions .btn { min-height: 38px; }
