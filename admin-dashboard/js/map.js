@@ -228,15 +228,20 @@ function brightenNames() {
     });
 }
 
-/** Clicks on the map itself, for drawing a zone. Returns a function that stops it. */
+/**
+ * Clicks on the map itself, for drawing a zone. Returns a function that stops it.
+ * Vehicles let clicks through meanwhile: opening one would throw the drawing away.
+ */
 export function onMapClick(fn) {
   if (!map) return () => {};
   const handler = (e) => fn({ lat: e.lngLat.lat, lng: e.lngLat.lng });
   map.on('click', handler);
   map.getCanvas().style.cursor = 'crosshair';
+  map.getContainer().classList.add('drawing');
   return () => {
     map.off('click', handler);
     map.getCanvas().style.cursor = '';
+    map.getContainer().classList.remove('drawing');
   };
 }
 

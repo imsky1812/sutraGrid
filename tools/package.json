@@ -4,9 +4,13 @@
   "type": "module",
   "description": "A simulated fleet, so the system can be shown without a phone per vehicle.",
   "scripts": {
-    "simulate": "node simulate.mjs"
+    "simulate": "node simulate.mjs",
+    "build-console": "node build-console.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }
