@@ -63,12 +63,12 @@ describe('the screen', () => {
 
   it('shows the trip with its distance, duration and top speed', async () => {
     await render(<History />);
-    await waitFor(() => expect(screen.getByText(/14\.2 km · 26 min · top 84 km\/h/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('14.2 km in 26 min, top 84 km/h')).toBeTruthy());
   });
 
   it('lists the rule break in plain words', async () => {
     await render(<History />);
-    await waitFor(() => expect(screen.getByText('Speeding · peak 95 km/h')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Speeding, peak 95 km/h')).toBeTruthy());
     expect(screen.getByText('15 km/h over the 80 limit for 40s')).toBeTruthy();
   });
 

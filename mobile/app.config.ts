@@ -13,6 +13,9 @@ import type { ExpoConfig } from 'expo/config';
 const GOOGLE_SERVICES = './google-services.json';
 const hasFirebase = existsSync(GOOGLE_SERVICES);
 
+/** The console's typeface, from its npm package. */
+const OVERPASS = './node_modules/@expo-google-fonts/overpass';
+
 /**
  * Replaces app.json so the Maps key can come from the environment rather than
  * being committed. The Kotlin client's package name is reused deliberately: an
@@ -28,9 +31,10 @@ const config: ExpoConfig = {
   orientation: 'portrait',
   icon: './assets/icon.png',
   scheme: 'sutra',
-  // The app is dark-only by design; a light system theme would fight the map.
-  userInterfaceStyle: 'dark',
-  backgroundColor: '#0D0F0B',
+  // Day and Night both ship, and the app follows the phone until the driver
+  // picks one. src/themeContext.tsx keeps the root background in step.
+  userInterfaceStyle: 'automatic',
+  backgroundColor: '#EFF2F6',
 
   ios: {
     supportsTablet: true,
@@ -40,10 +44,9 @@ const config: ExpoConfig = {
   android: {
     package: 'com.sutra.vehicle',
     adaptiveIcon: {
-      // Matches the generated background layer and the app canvas. The template
-      // default was a light blue, which fought the dark mark on launchers that
-      // ignore the background image.
-      backgroundColor: '#0D0F0B',
+      // Matches the generated background layer, for launchers that ignore the
+      // background image.
+      backgroundColor: '#1257B8',
       foregroundImage: './assets/android-icon-foreground.png',
       backgroundImage: './assets/android-icon-background.png',
       monochromeImage: './assets/android-icon-monochrome.png',
@@ -102,11 +105,40 @@ const config: ExpoConfig = {
     [
       'expo-splash-screen',
       {
-        // The mark on the app canvas, so launch and first screen are continuous.
+        // The mark on each theme's canvas, so launch and first screen are
+        // continuous.
         image: './assets/splash-icon.png',
         imageWidth: 180,
         resizeMode: 'contain',
-        backgroundColor: '#0D0F0B',
+        backgroundColor: '#EFF2F6',
+        dark: { image: './assets/splash-icon-night.png', backgroundColor: '#243143' },
+      },
+    ],
+    [
+      // Embedded rather than loaded, so the first frame already has it. On
+      // Android the three weights make one family, which is what lets
+      // fontWeight choose between them.
+      'expo-font',
+      {
+        android: {
+          fonts: [
+            {
+              fontFamily: 'Overpass',
+              fontDefinitions: [
+                { path: `${OVERPASS}/400Regular/Overpass_400Regular.ttf`, weight: 400 },
+                { path: `${OVERPASS}/600SemiBold/Overpass_600SemiBold.ttf`, weight: 600 },
+                { path: `${OVERPASS}/800ExtraBold/Overpass_800ExtraBold.ttf`, weight: 800 },
+              ],
+            },
+          ],
+        },
+        ios: {
+          fonts: [
+            `${OVERPASS}/400Regular/Overpass_400Regular.ttf`,
+            `${OVERPASS}/600SemiBold/Overpass_600SemiBold.ttf`,
+            `${OVERPASS}/800ExtraBold/Overpass_800ExtraBold.ttf`,
+          ],
+        },
       },
     ],
     [
@@ -121,7 +153,7 @@ const config: ExpoConfig = {
     [
       'expo-notifications',
       {
-        color: '#D7F94A',
+        color: '#1257B8',
         // Bundled as a raw resource so the alert channel can use it. Regenerate
         // with scripts/generate-beep.mjs.
         sounds: ['./assets/sounds/alert_beep.wav'],

@@ -181,7 +181,7 @@ function startBackground(intervalMs: number): Promise<void> {
     foregroundService: {
       notificationTitle: 'SUTRA Vehicle Client',
       notificationBody: 'Sharing your location with SUTRA traffic control.',
-      notificationColor: '#D7F94A',
+      notificationColor: '#1257B8',
     },
   });
 }

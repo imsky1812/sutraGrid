@@ -1,7 +1,6 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { recordCrash } from './crashlog';
-import { color, radius, space, type } from './theme';
+import { Fault } from './Fault';
 
 type Props = { children: React.ReactNode };
 type State = { error: Error | null };
@@ -32,47 +31,12 @@ export class ErrorBoundary extends React.Component<Props, State> {
     if (!error) return this.props.children;
 
     return (
-      <View style={styles.screen}>
-        <Text style={styles.title}>Something broke on this screen</Text>
-        <Text style={styles.body}>
-          The rest of the app is still running. This is the fault, verbatim.
-        </Text>
-        <ScrollView style={styles.trace}>
-          <Text style={styles.mono}>{error.message}</Text>
-          <Text style={styles.mono}>{(error.stack ?? '').slice(0, 2000)}</Text>
-        </ScrollView>
-        <Pressable style={styles.retry} onPress={() => this.setState({ error: null })}>
-          <Text style={styles.retryText}>Try again</Text>
-        </Pressable>
-      </View>
+      <Fault
+        title="Something broke on this screen"
+        about={['The rest of the app is still running. This is the fault, verbatim.']}
+        trace={[error.message, (error.stack ?? '').slice(0, 2000)]}
+        action={{ label: 'Try again', onPress: () => this.setState({ error: null }) }}
+      />
     );
   }
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: color.canvas,
-    justifyContent: 'center',
-    padding: space.xl,
-    gap: space.md,
-  },
-  title: { ...type.title, color: color.danger },
-  body: { ...type.muted },
-  trace: {
-    maxHeight: '55%',
-    backgroundColor: color.surface,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: color.line,
-    padding: space.md,
-  },
-  mono: { color: color.ink, fontSize: 11, fontFamily: 'monospace', marginBottom: space.sm },
-  retry: {
-    backgroundColor: color.accent,
-    borderRadius: radius.pill,
-    padding: space.lg,
-    alignItems: 'center',
-  },
-  retryText: { color: color.onAccent, fontWeight: '700' },
-});

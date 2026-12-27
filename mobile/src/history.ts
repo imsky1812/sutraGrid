@@ -104,7 +104,7 @@ export function describeViolation(v: Violation): { title: string; detail: string
     ? Math.max(1, Math.round((new Date(v.cleared_at).getTime() - new Date(v.occurred_at).getTime()) / 1000))
     : null;
   return {
-    title: `Speeding · peak ${Math.round(v.speed)} km/h`,
+    title: `Speeding, peak ${Math.round(v.speed)} km/h`,
     detail:
       `${over} km/h over the ${Math.round(v.speed_limit)} limit` +
       (v.detail?.place ? ` on ${v.detail.place}` : '') +

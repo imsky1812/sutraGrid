@@ -1,91 +1,125 @@
 /**
- * Design tokens from the supplied reference: a near-black canvas with a faint
- * olive cast, and a single acid-lime accent.
+ * Colours, type and spacing, shared with the operator console: the values are
+ * the ones in admin-dashboard/css/tokens.css, and a test keeps them equal.
  *
- * The accent does one job — it marks the live thing. On the map that is the
- * route; in the nav it is where you are; on a card it is the way forward.
- * Spending it anywhere else would flatten that signal, so nothing decorative
- * uses lime.
+ * A colour has one job, the same in both themes:
+ *   red    an emergency vehicle
+ *   green  a green corridor
+ *   amber  a rule break, a warning or an error
+ *   blue   selected, or can be pressed
+ *   violet a zone
+ *
+ * A Fill is a solid shape, a Wash sits behind text, and the plain name is for
+ * text and icons.
  */
+export type Theme = { name: 'day' | 'night' } & Record<
+  | 'panel' | 'sunken' | 'hover' | 'line' | 'lineStrong' | 'ink' | 'muted'
+  | 'blue' | 'blueFill' | 'onBlue' | 'blueWash'
+  | 'red' | 'redFill' | 'onRed' | 'redWash'
+  | 'green' | 'greenFill' | 'onGreen' | 'greenWash'
+  | 'amber' | 'amberFill' | 'onAmber' | 'amberWash'
+  | 'violet' | 'violetFill' | 'violetWash'
+  | 'plate' | 'plateInk' | 'plateEdge',
+  string
+>;
 
-export const color = {
-  /** Near-black with a green cast, so lime reads as belonging to it. */
-  canvas: '#0D0F0B',
-  /** Raised surfaces: cards, the sheet, the nav bar. */
-  surface: '#181B15',
-  surfaceHigh: '#22261E',
-  /** Hairlines at low contrast; the design separates by elevation, not rules. */
-  line: '#2A2F24',
+export const day: Theme = {
+  name: 'day',
+  panel: '#FFFFFF',
+  sunken: '#EFF2F6',
+  hover: '#E6EBF1',
+  line: '#D3DAE3',
+  lineStrong: '#8A96A5',
+  ink: '#15202D',
+  muted: '#4F5C6B',
 
-  accent: '#D7F94A',
-  accentDim: '#A8C43A',
-  /** Translucent lime for pressed states and quiet fills. */
-  accentGhost: 'rgba(215, 249, 74, 0.14)',
+  blue: '#1257B8',
+  blueFill: '#1257B8',
+  onBlue: '#FFFFFF',
+  blueWash: '#E3EDFB',
+  red: '#B81419',
+  redFill: '#C8161C',
+  onRed: '#FFFFFF',
+  redWash: '#FBE7E7',
+  green: '#0A6B34',
+  greenFill: '#0D8040',
+  onGreen: '#FFFFFF',
+  greenWash: '#E0F3E7',
+  amber: '#875000',
+  amberFill: '#F5AE1B',
+  onAmber: '#241700',
+  amberWash: '#FDF0D3',
+  violet: '#6439AE',
+  violetFill: '#7A4CC6',
+  violetWash: '#EEE8FA',
 
-  ink: '#FFFFFF',
-  muted: '#9CA096',
-  faint: '#6B6F65',
+  plate: '#FFFFFF',
+  plateInk: '#10161D',
+  plateEdge: '#10161D',
+};
 
-  /** On lime, text and glyphs go dark — never white. */
-  onAccent: '#0D0F0B',
+export const night: Theme = {
+  name: 'night',
+  panel: '#1C2736',
+  sunken: '#243143',
+  hover: '#2C3B50',
+  line: '#36465B',
+  lineStrong: '#7286A0',
+  ink: '#EDF2F8',
+  muted: '#A9B7C8',
 
-  danger: '#FF6B5A',
-  success: '#8FE388',
-} as const;
+  blue: '#93C0FF',
+  blueFill: '#78B0FF',
+  onBlue: '#0B1A2E',
+  blueWash: '#26405F',
+  red: '#FF9C97',
+  redFill: '#F0474A',
+  onRed: '#FFFFFF',
+  redWash: '#4A2A34',
+  green: '#6FDC9C',
+  greenFill: '#3FC57A',
+  onGreen: '#06210F',
+  greenWash: '#1F4638',
+  amber: '#FFC95C',
+  amberFill: '#FFBE3D',
+  onAmber: '#241700',
+  amberWash: '#473B26',
+  violet: '#C6ABFF',
+  violetFill: '#AE8CF7',
+  violetWash: '#3A3459',
 
-export const radius = {
-  chip: 14,
-  input: 16,
-  card: 22,
-  sheet: 28,
-  pill: 999,
-} as const;
+  // A plate is reflective: it stays light when everything around it goes dark.
+  plate: '#F2F4F1',
+  plateInk: '#10161D',
+  plateEdge: '#F2F4F1',
+};
 
-export const space = {
-  xs: 4,
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 24,
-  xxl: 32,
-} as const;
+export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 
-export const type = {
-  /** Headlines are tight and heavy; the reference pairs them with an italic. */
-  display: { fontSize: 30, fontWeight: '800', letterSpacing: -0.9, color: color.ink, lineHeight: 36 },
-  displayAccent: {
-    fontSize: 30,
-    fontWeight: '600',
-    fontStyle: 'italic',
-    letterSpacing: -0.9,
-    color: color.ink,
-    lineHeight: 36,
-  },
-  title: { fontSize: 19, fontWeight: '700', letterSpacing: -0.3, color: color.ink },
-  section: { fontSize: 15, fontWeight: '700', letterSpacing: -0.2, color: color.ink },
-  body: { fontSize: 14, fontWeight: '400', color: color.ink },
-  muted: { fontSize: 13, fontWeight: '400', color: color.muted, lineHeight: 20 },
-  caption: { fontSize: 10, fontWeight: '700', letterSpacing: 1.1, color: color.muted },
-  button: { fontSize: 15, fontWeight: '700', letterSpacing: -0.1 },
-} as const;
+export const radius = { control: 10, card: 14, sheet: 22 } as const;
 
 /**
- * On a dark canvas a drop shadow is nearly invisible, so elevation is carried
- * by surface lightness. These stay subtle and exist mainly for Android.
+ * Overpass, descended from highway-sign lettering. Embedded by the expo-font
+ * plugin in app.config.ts in these three weights, so nothing has to load.
  */
-export const shadow = {
-  card: {
-    shadowColor: '#000',
-    shadowOpacity: 0.45,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 4,
-  },
-  float: {
-    shadowColor: '#000',
-    shadowOpacity: 0.55,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
-  },
+export const FONT = 'Overpass';
+
+const face = (fontSize: number, lineHeight: number, fontWeight: '400' | '600' | '800') =>
+  ({ fontFamily: FONT, fontSize, lineHeight, fontWeight, includeFontPadding: false }) as const;
+
+export const text = {
+  title: { ...face(28, 34, '800'), letterSpacing: -0.4 },
+  heading: { ...face(21, 27, '800'), letterSpacing: -0.2 },
+  strong: face(17, 23, '600'),
+  body: face(17, 24, '400'),
+  small: face(15, 21, '400'),
+} as const;
+
+/** Lifts a panel off the map. */
+export const lift = {
+  shadowColor: '#15202D',
+  shadowOpacity: 0.18,
+  shadowRadius: 10,
+  shadowOffset: { width: 0, height: 3 },
+  elevation: 5,
 } as const;
