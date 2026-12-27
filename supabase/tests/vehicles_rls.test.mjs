@@ -150,15 +150,18 @@ test('a driver cannot see another driver vehicles', async () => {
 
 test('vehicle_type is constrained to the known set', async () => {
   const db = await setup();
-  await asUser(db, DRIVER_A, async () => {
-    await rejects(
-      () =>
-        db.query(
-          `insert into public.vehicles (owner, vehicle_number, driver_name, vehicle_type)
-           values ($1, 'KA-03-AB-1234', 'Driver A', 'TANK')`,
-          [DRIVER_A],
-        ),
-      { code: '23514' },
-    );
-  });
+  // Inserted as the trusted connection, not asUser: a client role is stopped by
+  // the block_emergency_escalation guard (P0001) before the CHECK can run, so to
+  // exercise the CHECK itself we write as a role the guard does not apply to.
+  // (A driver being refused a privileged/unknown type is covered in
+  // emergency_authorization.test.mjs.)
+  await rejects(
+    () =>
+      db.query(
+        `insert into public.vehicles (owner, vehicle_number, driver_name, vehicle_type)
+         values ($1, 'KA-03-AB-1234', 'Driver A', 'TANK')`,
+        [DRIVER_A],
+      ),
+    { code: '23514' },
+  );
 });

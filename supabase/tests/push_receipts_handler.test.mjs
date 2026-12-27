@@ -10,7 +10,13 @@ import assert from 'node:assert/strict';
 import { handler, resultsFrom, DEFAULT_RECEIPTS_URL } from '../functions/push-receipts/handler.ts';
 
 const RECEIPTS_URL = 'https://push.example.com/getReceipts';
-const post = () => new Request('http://localhost/push-receipts', { method: 'POST', body: '{}' });
+const SECRET = 'test-internal-secret';
+const post = (secret = SECRET) =>
+  new Request('http://localhost/push-receipts', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${secret}` },
+    body: '{}',
+  });
 const ok = (payload) => new Response(JSON.stringify(payload), { status: 200 });
 
 /** Fakes the two RPCs and Expo's getReceipts endpoint, recording every call. */
@@ -36,10 +42,25 @@ function fake({ pending = [], receipts = null } = {}) {
       supabaseUrl: 'https://db.example.com',
       serviceKey: 'service-key',
       receiptsUrl: RECEIPTS_URL,
+      internalSecret: SECRET,
       fetchImpl,
     },
   };
 }
+
+test('refuses a request with no or wrong bearer', async () => {
+  const { deps, calls } = fake({ pending: ['t1'] });
+  assert.equal((await handler(post(''), deps)).status, 401);
+  assert.equal((await handler(post('nope'), deps)).status, 401);
+  assert.equal(calls.pending.length, 0);
+});
+
+test('fails closed when no internal secret is configured', async () => {
+  const { deps, calls } = fake({ pending: ['t1'] });
+  delete deps.internalSecret;
+  assert.equal((await handler(post(), deps)).status, 503);
+  assert.equal(calls.pending.length, 0);
+});
 
 test('with nothing pending, it never calls Expo', async () => {
   const { deps, calls } = fake({ pending: [] });

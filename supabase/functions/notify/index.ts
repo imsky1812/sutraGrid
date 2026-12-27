@@ -21,6 +21,9 @@ Deno.serve((req: Request) =>
     supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
     serviceKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     pushUrl: Deno.env.get('PUSH_URL') ?? DEFAULT_PUSH_URL,
+    // Must equal the Vault secret the database sends as the Bearer
+    // (sutra_push_key). Set a fresh random value, NOT the anon key.
+    internalSecret: Deno.env.get('SUTRA_INTERNAL_SECRET'),
     fetchImpl: fetch,
   }),
 );

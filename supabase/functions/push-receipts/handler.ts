@@ -15,8 +15,28 @@ export type Deps = {
   serviceKey: string;
   /** Expo's getReceipts endpoint. */
   receiptsUrl: string;
+  /**
+   * The internal secret the scheduler/database sends as the Bearer (NOT the
+   * anon key). verify_jwt is off for this function (supabase/config.toml) so the
+   * non-JWT secret is not rejected by the platform; the handler checks it and
+   * fails closed when it is unset.
+   */
+  internalSecret?: string;
   fetchImpl: typeof fetch;
 };
+
+/** Length-aware constant-time comparison, so a wrong secret leaks no timing. */
+export function secretsMatch(a: string, b: string): boolean {
+  if (a.length === 0 || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** The Bearer token on the request, or '' if there is none. */
+export function bearerOf(req: Request): string {
+  return (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+}
 
 export const DEFAULT_RECEIPTS_URL = 'https://exp.host/--/api/v2/push/getReceipts';
 
@@ -61,7 +81,15 @@ export function resultsFrom(data: Record<string, Receipt>): { ticket_id: string;
   }));
 }
 
-export async function handler(_req: Request, deps: Deps): Promise<Response> {
+export async function handler(req: Request, deps: Deps): Promise<Response> {
+  if (!deps.internalSecret) {
+    console.error('[push-receipts] refusing: SUTRA_INTERNAL_SECRET is not set.');
+    return json({ error: 'Not configured.' }, 503);
+  }
+  if (!secretsMatch(bearerOf(req), deps.internalSecret)) {
+    return json({ error: 'Unauthorized.' }, 401);
+  }
+
   let pending: { ticket_id: string }[];
   try {
     pending = await rpc<{ ticket_id: string }[]>(deps, 'pending_push_tickets', {

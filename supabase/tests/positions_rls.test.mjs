@@ -131,6 +131,28 @@ test('upserting the same vehicle replaces its position rather than accumulating'
   });
 });
 
+// M3: the server owns the live-position timestamp. A client cannot back- or
+// post-date a fix to dodge the staleness windows that read updated_at (nearby
+// 15 s, conflicts 6 s, corridor 2 min).
+test('a client-supplied updated_at is overwritten with server time', async () => {
+  const db = await setup();
+  await asUser(db, DRIVER_A, async () => {
+    await db.query(
+      `insert into public.vehicle_positions (vehicle_id, lat, lng, speed, heading, updated_at)
+       values ($1, 12.9716, 77.5946, 42.5, 90, now() + interval '2 days')`,
+      [VEHICLE_A],
+    );
+    const { rows } = await db.query(
+      `select updated_at, now() as server_now from public.vehicle_positions where vehicle_id = $1`,
+      [VEHICLE_A],
+    );
+    const drift = Math.abs(
+      new Date(rows[0].updated_at).getTime() - new Date(rows[0].server_now).getTime(),
+    );
+    assert.ok(drift < 5000, `updated_at kept a client value (drift ${drift}ms from server now())`);
+  });
+});
+
 // If this ever fails, someone has added a column the client could lie about.
 test('vehicle_positions carries no emergency column for a client to assert', async () => {
   const db = await freshDb();
