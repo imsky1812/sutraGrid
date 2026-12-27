@@ -70,9 +70,33 @@ An operator sees each alert land. The app writes an `alert_receipts` row the
 moment an alert reaches it open, and the console shows those live against each
 alert and on the vehicle's card, and warns before sending to an offline
 vehicle. A missing receipt reads "not yet seen in the app", never "failed": an
-alert pushed to a closed app leaves no receipt. The console's small pure
-helpers (dated "last seen", label collision, delivery wording) live in
-`admin-dashboard/console-math.js` and are tested with the database suite.
+alert pushed to a closed app leaves no receipt.
+
+The console opens on what needs someone now: active corridors, vehicles about to
+cross paths, speeding, and rule breaks in the last few minutes. Everything about
+one vehicle is on one page with its own address (`#/vehicle/<id>`), so it can be
+linked and the Back button works.
+
+An operator can mark a card *Handled*. It goes from every operator's console
+(`attention_handled`) and comes back when something newer happens to that
+vehicle. An active corridor cannot be put away. The bell in the header turns on a
+sound for anything new, and a desktop notification while another window is in
+front; it is off until asked for. *Activity* can be searched, goes back as far as
+events are kept, and saves a weekly report as a CSV file.
+
+It is plain ES modules with no build step:
+
+| In `admin-dashboard/` | What it holds |
+| --- | --- |
+| `js/attention.js`, `fleet.js`, `describe.js`, `week.js`, `activity.js`, `report.js`, `outline.js`, `router.js`, `console-math.js`, `replay-math.js` | What to show. No page needed, tested in Node |
+| `js/store.js`, `live.js`, `backend.js`, `pages.js`, `handled.js` | The data: one shared state, kept fresh from Realtime and a 15 second re-read |
+| `js/notify.js` | The sound and the desktop notification |
+| `js/map.js`, `corridors.js`, `zones.js`, `heatmap.js`, `replay.js` | What is drawn on the map |
+| `js/panels/` | One file for each panel |
+| `css/` | Colours and type, layout, panels, map |
+
+`supabase/tests/console_queries.test.mjs` runs every query found in that source
+against the real schema, because nothing else would notice a misspelled column.
 
 ---
 
@@ -242,6 +266,7 @@ the phone and a corridor starts without junctions if both fail.
 | `vehicle_positions` | Live position, one upserted row per vehicle |
 | `position_history` | Append-only track, written by trigger |
 | `violations` | Speeding episodes with where, when and peak speed |
+| `attention_handled` | Up to what moment an operator has dealt with each vehicle, shared by all of them |
 | `alerts`, `alert_receipts` | Operator and system alerts, and when each reached an open app (live in the console) |
 | `corridors`, `corridor_route_points`, `corridor_signals`, `corridor_warnings` | Green corridors: route, simulated junction states, drivers warned |
 | `operators`, `operator_invites` | Who may watch the whole fleet |
@@ -256,7 +281,10 @@ the phone and a corridor starts without junctions if both fail.
 
 Violations are recorded as **episodes**, not per frame: one row per period above
 the limit, keeping the worst speed, closed on dropping 5 km/h under it so
-hovering at the limit does not churn.
+hovering at the limit does not churn. The row keeps the strictest limit it was
+broken against, for the record, and `detail.now_limit` says which one applies
+where the vehicle is now. The console shows that one, and takes speeding from
+these rows rather than comparing speeds with a limit of its own.
 
 Retention runs nightly via `pg_cron`. Open violations are exempt, since an old
 row for a vehicle speeding right now is not stale data.
@@ -324,7 +352,25 @@ select vault.create_secret('<anon key>', 'sutra_push_key');
 cd admin-dashboard && python -m http.server 8080
 ```
 
-Deploy with `cd mobile && npx eas deploy --export-dir dashboard-dist`.
+Apply new migrations before deploying a console that uses them. It listens to
+every table it shows on one Realtime channel, and Supabase refuses the whole
+channel if one of them does not exist, so the console would get no live updates.
+
+Deploy it packed, never as it is:
+
+```bash
+cd tools  && npm install && npm run build-console       # writes mobile/console-dist/
+cd mobile && npx eas deploy --export-dir console-dist   # a preview address
+cd mobile && npx eas deploy:alias --prod --id <the preview's id>
+```
+
+The host refuses a visitor after about 110 requests in a few seconds, counting
+everyone behind one address together. Unpacked, one visit is 37 requests, so
+three people on the same Wi-Fi could lock each other out; packed, it is 4.
+
+After `deploy:alias` the live address can keep serving the previous version from
+the host's cache for about three minutes. It is served whole, so nobody gets a
+mix of the two.
 
 Supabase needs to know where auth emails may return to. In
 **Authentication → URL Configuration**, set the site URL to
@@ -372,7 +418,7 @@ npm run apk              # gradlew assembleDebug with ninja parallelism capped
 
 ```bash
 cd mobile         && npm test && npm run typecheck   # 214 tests
-cd supabase/tests && npm install && npm test         # 434 tests
+cd supabase/tests && npm install && npm test         # 538 tests
 ```
 
 Schema and RLS tests run against **PGlite** — Postgres compiled to WASM, in
@@ -463,10 +509,10 @@ five minutes. Summing every recorded point would count a parked phone's GPS
 wobble as distance: an hour parked became kilometres "driven". It runs as the
 caller, so row-level security decides whose trips come back.
 
-The console's Insights lists a vehicle's trips; any of them replays on the map
-with a moving marker, the speed at each moment, and a pin wherever a rule was
-broken. *Speeding map* draws a heatmap of the last 30 days weighted by how far
-over the limit. Drivers see their own week under *Trips and history*.
+A vehicle's page in the console shows its week hour by hour and lists its trips;
+any of them replays on the map with a moving marker, the speed at each moment,
+and a pin wherever a rule was broken. *Rule-break map* draws a heatmap of the
+last 30 days weighted by how far over the limit. Drivers see their own week under *Trips and history*.
 
 ## Collision warnings
 
@@ -588,8 +634,16 @@ browser. It is updated with every change to the project.
 
 ## Design
 
-Dark, with a single acid-lime accent. The accent marks the live thing — the
-route, the active nav item, the primary action — and nothing decorative uses it.
+**The console** gives each colour one meaning, and never uses it for anything
+else: red is an emergency vehicle, green a corridor, amber a broken rule or a
+fault, blue something selected or pressable, violet a zone. Each also has words
+or a shape, so nothing depends on seeing colour. It has a Day and a Night theme,
+and vehicles are named by their number plate everywhere. The reasoning is in
+`docs/superpowers/specs/2026-12-23-redesign-design.md`.
+
+**The app** is dark, with a single acid-lime accent. The accent marks the live
+thing — the route, the active nav item, the primary action — and nothing
+decorative uses it.
 
 Icon, adaptive layers, splash and favicon are generated from code so the mark
 stays editable:
@@ -621,6 +675,14 @@ Things that cost real time here and are worth knowing:
   hands Realtime each refreshed token (they expire hourly, after which rows are
   silently withheld), and re-reads positions every 15 seconds regardless.
   Treat Realtime as the fast path, never as the only one.
+- **EAS Hosting counts requests, not visitors.** It answers 429 after about 110
+  in a few seconds from one address, and answers 200 with the home page for a
+  file that does not exist. So the console is deployed packed, and a deploy is
+  checked by comparing the files, not the status codes.
+- **PostgREST never returns more than 1,000 rows, and does not say so.** Asking
+  for 5,000 is not an error; the answer is just short. The rule-break map showed
+  1,000 as if they were all of them. `js/pages.js` reads page by page, and a test
+  refuses any `.limit()` above the cap.
 - **The `hidden` attribute is only `display: none` in the UA stylesheet.** Any
   author `display` rule beats it, which silently broke the dashboard's sign-in
   gate: login succeeded and the console rendered underneath it.

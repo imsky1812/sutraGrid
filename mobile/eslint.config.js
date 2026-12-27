@@ -10,7 +10,7 @@ const globals = require('globals');
 module.exports = defineConfig([
   expoConfig,
   // Generated and native output — never hand-edited, so never linted.
-  { ignores: ['dist/*', '.expo/*', 'android/*', 'ios/*', 'coverage/*'] },
+  { ignores: ['dist/*', 'dashboard-dist/*', 'console-dist/*', '.expo/*', 'android/*', 'ios/*', 'coverage/*'] },
 
   // `set-state-in-effect` is an aggressive React-Compiler-era rule. The screens
   // use an idiomatic async fetch-on-mount (useEffect(load, [load]) where `load`

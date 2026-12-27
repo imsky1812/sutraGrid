@@ -68,13 +68,33 @@ export function deliveryStatus(alert, receipts, { liveCount = 0, targetOffline =
     const at = receipts.get(alert.vehicle_id);
     if (at) return { tone: 'ok', text: `Received in the app ${formatSeen(at)}` };
     return targetOffline
-      ? { tone: 'off', text: 'Vehicle offline · sent by push, shown in the app when it next opens' }
-      : { tone: 'wait', text: 'Sent · waiting for the app' };
+      ? { tone: 'off', text: 'Vehicle offline. Sent by push, and shown in the app when it next opens' }
+      : { tone: 'wait', text: 'Sent, waiting for the app' };
   }
   const n = receipts.size;
-  if (n === 0) return { tone: 'wait', text: `Sent to the fleet · ${liveCount} live, none confirmed yet` };
+  if (n === 0) return { tone: 'wait', text: `Sent to the fleet, ${liveCount} live, none confirmed yet` };
   return {
     tone: 'ok',
-    text: `Received in ${n} app${n === 1 ? '' : 's'}${liveCount ? ` · ${liveCount} live now` : ''}`,
+    text: `Received in ${n} app${n === 1 ? '' : 's'}${liveCount ? `, ${liveCount} live now` : ''}`,
+  };
+}
+
+/**
+ * Tells a deliberate second press from a late one, and from the other half of a
+ * double-click, which would otherwise confirm whatever it asked about.
+ */
+export function secondPress({ within = 4000, apart = 400 } = {}) {
+  let first = -Infinity;
+  return {
+    /** True when this press confirms the one before it. */
+    press(now = Date.now()) {
+      const since = now - first;
+      if (since < apart) return false;
+      first = since < within ? -Infinity : now;
+      return since < within;
+    },
+    reset() {
+      first = -Infinity;
+    },
   };
 }

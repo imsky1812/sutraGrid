@@ -1104,6 +1104,51 @@
   </p>
 </div>
 
+<div class="phase">
+  <div class="phase-head">
+    <span class="phase-no">23 DEC</span>
+    <h3>The operator console, rebuilt</h3>
+    <span class="tag done">Live</span>
+  </div>
+  <p>
+    The same features and backend, with the interface reconsidered. The console
+    opens on what needs attention, keeps everything about a vehicle on one page
+    with its own address, and gives each colour one meaning, in a Day and a
+    Night theme. The single script became small modules, and those that decide
+    what to show are tested without a browser. A new test runs every query found
+    in the console's source against the real schema.
+  </p>
+  <p>
+    It replaced the console at <code>sutra-control.expo.app</code> the same day,
+    packed into 4 files because the host refuses a visitor after about 110
+    requests in a few seconds. <strong>Still to do:</strong> an operator confirms
+    it signed in against the live project. After that, the driver app gets the
+    same treatment, built to be read at a glance.
+  </p>
+</div>
+
+<div class="phase">
+  <div class="phase-head">
+    <span class="phase-no">23 DEC</span>
+    <h3>The console: four faults and three additions</h3>
+    <span class="tag done">Live</span>
+  </div>
+  <p>
+    Speeding is now what the database says it is, against the limit of the zone
+    or road, where the live view had used 80 km/h everywhere. A message to every
+    driver takes a second press. A zone whose edges cross is refused, and a saved
+    outline can be changed. The rule-break map shows every rule break, not the
+    first 1,000.
+  </p>
+  <p>
+    New: a sound and a desktop notification for anything that needs attention, a
+    <em>Handled</em> button shared by every operator, and in Activity a search,
+    older entries and a weekly report to download. 47 more tests.
+    <strong>Still to do:</strong> an operator signs in and tries the bell and the
+    <em>Handled</em> button on a real computer.
+  </p>
+</div>
+
 <h2>What is deliberately not here</h2>
 <p>
   The source document is clear about the limits of the approach, and they belong
@@ -1143,7 +1188,7 @@ cd mobile &amp;&amp; npx expo export      # catches missing peers before an EAS 
 
 <footer>
   SUTRA feature roadmap · generated from <code>docs/roadmap.html</code> ·
-  15 October 2026. Legal notes in this document are practical context, not legal
+  23 December 2026. Legal notes in this document are practical context, not legal
   advice.
 </footer>
 

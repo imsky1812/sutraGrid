@@ -27,6 +27,10 @@ export function positionAt(points, t) {
   };
 }
 
+/** Whether a speeding break was open at time `t`. */
+export const speedingAt = (violations, t) =>
+  violations.some((v) => v.kind === 'SPEEDING' && Date.parse(v.occurred_at) <= t && (!v.cleared_at || t <= Date.parse(v.cleared_at)));
+
 export function formatDuration(ms) {
   const minutes = Math.max(1, Math.round(ms / 60_000));
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;

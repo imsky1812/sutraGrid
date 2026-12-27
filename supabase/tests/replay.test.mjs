@@ -6,7 +6,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDuration, positionAt } from '../../admin-dashboard/replay-math.js';
+import { formatDuration, positionAt, speedingAt } from '../../admin-dashboard/replay-math.js';
 
 const T0 = Date.parse('2026-10-15T09:00:00Z');
 /** A point every 3 s, moving north 0.0003° (~33 m) each time, speeding up. */
@@ -57,4 +57,14 @@ test('durations read the way people say them', () => {
   assert.equal(formatDuration(20_000), '1 min');
   assert.equal(formatDuration(26 * 60_000), '26 min');
   assert.equal(formatDuration(95 * 60_000), '1 h 35 min');
+});
+
+test('a replay is over the limit only where a speeding break was recorded', () => {
+  const at = (min) => new Date(Date.UTC(2026, 11, 23, 9, min)).toISOString();
+  const breaks = [
+    { kind: 'SPEEDING', occurred_at: at(5), cleared_at: at(7) },
+    { kind: 'HARSH_BRAKE', occurred_at: at(10), cleared_at: at(20) },
+    { kind: 'SPEEDING', occurred_at: at(30), cleared_at: null },
+  ];
+  assert.deepEqual([4, 5, 6, 8, 15, 31].map((min) => speedingAt(breaks, Date.parse(at(min)))), [false, true, true, false, false, true]);
 });

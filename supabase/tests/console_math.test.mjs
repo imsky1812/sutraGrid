@@ -71,7 +71,7 @@ describe('deliveryStatus', () => {
 
   test('a broadcast counts the apps that confirmed', () => {
     const two = new Map([['a', 'x'], ['b', 'y']]);
-    assert.match(deliveryStatus({ vehicle_id: null }, two, { liveCount: 3 }).text, /Received in 2 apps · 3 live/);
+    assert.match(deliveryStatus({ vehicle_id: null }, two, { liveCount: 3 }).text, /Received in 2 apps, 3 live/);
     assert.equal(deliveryStatus({ vehicle_id: null }, new Map(), { liveCount: 3 }).tone, 'wait');
   });
 });

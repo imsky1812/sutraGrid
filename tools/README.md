@@ -7,7 +7,10 @@ Two command-line tools that run on a laptop against the live project:
 | `simulate.mjs` | Drives simulated vehicles around a point, so the system can be shown without one phone per vehicle |
 | `import-roads.mjs` | Loads OpenStreetMap roads for an area, so wrong-way checks (and later per-road speed limits) work there |
 
-Both sign in as a real account and go through the same rules as the app.
+`build-console.mjs` packs the console for deployment; see *Dashboard* in the
+main README.
+
+The two above sign in as a real account and go through the same rules as the app.
 Nothing here bypasses row-level security.
 
 ---
